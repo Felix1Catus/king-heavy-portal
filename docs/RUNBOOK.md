@@ -38,7 +38,9 @@ To try the import, use the made-up spreadsheets in `tests/db/fixtures/imports/`.
 ## Mail
 Password reset, error mail and notes to the owner are Django mail. All of it passes the test list:
 while test mode is on, only listed addresses receive anything, team members included. With
-`PROVIDER_EMAIL=fake` nothing leaves at all. Alerts and campaigns are not sent this way.
+`PROVIDER_EMAIL=fake` nothing leaves at all. Lead alerts go through the send gate, which has the same
+test list; with `PROVIDER_EMAIL=live` they leave through the same Postmark token and alerts sender
+email. Campaigns are not built.
 
 To turn live mail on (needs the Postmark account and DNS access, errands X2 and X3):
 1. In Postmark add the sending domain and publish the DKIM TXT record and the Return-Path CNAME it
@@ -50,6 +52,23 @@ To turn live mail on (needs the Postmark account and DNS access, errands X2 and 
    `worker-bulk`.
 5. Ask for a password reset for a listed person and check in the received message's headers that
    `spf=pass` and `dkim=pass`.
+
+## Put the website chat in front of visitors
+The home page lists what is still unset under "Still to set up". In order:
+1. Live mail (above). Until then nobody is emailed about a lead.
+2. Test mode: while it is on, every user's address and every extra alert address must be on the test
+   list, or their alert fails. Do this again whenever a user is added.
+3. Settings, "office phone": the number the chat shows. Blank means it shows none.
+4. Settings, "sites that may show the chat": the website's exact addresses, with and without `www`,
+   for example `https://www.example.com,https://example.com`. Blank means the website cannot show
+   the chat.
+5. Settings, "privacy policy address".
+6. The main alert number, then "Send test alert" (texts need Twilio, task B14, which is not built).
+7. Publish the consent wording once the lawyer has approved it; without it the chat asks for none.
+8. On the website, before `</body>`, the call link and the script tag of `chat.md` section 6. Try it
+   first on `/chat/test`.
+
+The website's existing quote form is not connected (tasks B18, B19): keep reading its inbox.
 
 ## Provider keys
 Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key

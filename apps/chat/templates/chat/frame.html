@@ -1,0 +1,36 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"historyEnabled":false,"allowScriptTags":false,"defaultSettleDelay":0,"timeout":10000}'>
+<title>Chat with King Heavy Equipment</title>
+<link rel="stylesheet" href="{% static 'chat/chat.css' %}">
+<script defer src="{% static 'chat/vendor/htmx.min.js' %}"></script>
+<script defer src="{% static 'chat/chat.js' %}"></script>
+{% if turnstile_key %}<script async defer src="{{ turnstile_js }}"></script>{% endif %}
+</head>
+<body{% if host %} data-host="{{ host }}"{% endif %}>
+<main>
+<h1 class="sr">Chat with King Heavy Equipment</h1>
+{% if version %}
+<div id="log" role="log" aria-label="Conversation">{% include "chat/bubbles.html" %}</div>
+<div id="bar" role="alert" hidden>
+<p>That did not go through.{% if office %} You can call <a href="tel:{{ office.0 }}" target="_top">{{ office.1 }}</a>.{% endif %}</p>
+<button type="button" id="retry">Try again</button>
+</div>
+<div id="notice" aria-live="polite"></div>
+{% if turnstile_key %}<div id="turnstile" class="cf-turnstile" data-sitekey="{{ turnstile_key }}" data-action="{{ turnstile_action }}"></div>{% endif %}
+{% include "chat/screen.html" %}
+{% else %}
+<div class="bot bubble">Chat is not available right now.</div>
+{% if office %}<p><a class="choice call" href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a></p>{% endif %}
+{% endif %}
+</main>
+<footer>
+<p>This chat is saved so our team can follow up.{% if site.privacy_url %} <a href="{{ site.privacy_url }}" target="_blank" rel="noopener">Privacy policy</a>{% endif %}</p>
+{% if office %}<p>Prefer to talk? <a href="tel:{{ office.0 }}" target="_top">{{ office.1 }}</a></p>{% endif %}
+</footer>
+</body>
+</html>

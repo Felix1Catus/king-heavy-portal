@@ -10,6 +10,7 @@ from apps.consent import services as consent
 from apps.consent.models import Suppression
 from apps.core import activity
 from apps.imports.models import ImportRow
+from apps.leads.models import Lead
 
 from .models import Contact, ContactMethod
 
@@ -118,9 +119,9 @@ class CannotMerge(Exception):
 def merge(winner, loser, actor):
     """Make one contact of two. Returns the one kept.
 
-    Phones, emails, tags and groups move to `winner`, which also takes what it lacks from `loser`
-    and the earlier Do not contact of the two. `loser` stays, hidden. Consent history and opt-outs
-    belong to addresses and are not touched: history is found through merged_into.
+    Phones, emails, leads, tags and groups move to `winner`, which also takes what it lacks from
+    `loser` and the earlier Do not contact of the two. `loser` stays, hidden. Consent history and
+    opt-outs belong to addresses and are not touched: history is found through merged_into.
     """
     if winner.pk == loser.pk:
         raise CannotMerge("Choose two different contacts.")
@@ -139,6 +140,7 @@ def merge(winner, loser, actor):
         _keep_one_primary(winner.pk, kind)
 
     ImportRow.objects.filter(contact=loser).update(contact=winner)  # for the conflicts screen
+    Lead.objects.filter(contact=loser).update(contact=winner)
 
     winner.tags.add(*loser.tags.all())
     loser.tags.clear()

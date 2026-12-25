@@ -33,6 +33,9 @@
   #header-inner > div > div:first-child { flex-basis: 100%; margin-inline-end: 0; }
   #header-inner > div > div:last-child { margin-left: auto; }
   div:has(> div > #header-inner) { height: auto; padding-block: .75rem; }
+  /* The badge of test mode and fake providers wraps, so that the page never pans sideways. */
+  #header-inner > div > div:last-child { min-width: 0; }
+  #header-inner span.uppercase { white-space: normal; height: auto; min-width: 0; line-height: 1.4; padding-block: .25rem; }
   .portal-trail { flex: 1; }
   .portal-trail > :has(~ :not(small) ~ :not(small)), .portal-trail > small { display: none; }
   .portal-trail > :has(~ :not(small))::before { content: none !important; }
@@ -120,4 +123,6 @@
   color: var(--strong);
 }
 .portal-setup a:hover { border-color: var(--color-primary-600); }
+.portal-setup ul.portal-gaps { flex-direction: column; list-style: disc; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.portal-gaps li { display: list-item; }
 .portal-card, .portal-setup { scroll-margin-top: 1rem; }

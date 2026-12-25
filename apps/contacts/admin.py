@@ -6,6 +6,7 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
 from django.utils.http import urlencode
+from django.utils.text import Truncator
 from import_export.admin import ExportActionMixin
 from import_export.formats.base_formats import CSV
 from taggit.models import Tag
@@ -14,6 +15,7 @@ from unfold.contrib.import_export.forms import ExportForm
 
 from apps.consent.history import events_for, opt_outs_for
 from apps.core import activity
+from apps.messaging.history import messages_for
 
 from .export import ContactResource
 from .filters import group_contacts, search
@@ -128,11 +130,13 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     def get_fields(self, request, obj=None):
         fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
         if obj:
-            fields += ["do_not_contact", "consent_history", "opt_outs"]
+            fields += ["do_not_contact", "message_history", "consent_history", "opt_outs"]
         return fields
 
     def get_readonly_fields(self, request, obj=None):
-        return ["do_not_contact", "consent_history", "opt_outs"] if obj else []
+        if not obj:
+            return []
+        return ["do_not_contact", "message_history", "consent_history", "opt_outs"]
 
     def get_urls(self):
         do_not_contact = DoNotContactView.as_view(model_admin=self)
@@ -188,6 +192,21 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
             return "No"
         who = contact.do_not_contact_by or "someone since removed"
         return f"Since {_when(contact.do_not_contact_at)}, by {who}"
+
+    @admin.display(description="Messages")
+    def message_history(self, contact):
+        rows = [
+            (
+                _when(message.created_at),
+                message.to_address,
+                message.get_category_display(),
+                Truncator(message.subject or message.body).chars(80),
+                message.get_status_display(),
+                message.reason or "-",
+            )
+            for message in messages_for(contact)[:100]
+        ]
+        return _table(("Time", "To", "Kind", "Message", "Status", "Why"), rows)
 
     @admin.display(description="Consent history")
     def consent_history(self, contact):

@@ -8,13 +8,20 @@ Stages 0 and a are built, on test data only.
 |---|---|---|---|
 | 2 | Is it right that a request to talk to a person always makes a lead? | yes, once a phone number is given | chat.md section 3 |
 | 3 | Are Move up and Move down buttons enough to reorder chat buttons, instead of dragging? | yes | chat.md section 7 |
-| 4 | Should a handover after a partial-lead alert send a second alert? | no; the lead is marked and due at once | chat.md section 4 |
+| 4 | A request for a person, or a sent request, after the unfinished-chat alert sends one more alert. Right? | yes, as built | D-123 |
 | 5 | Should an automatic email or text to the visitor be attachable to any chat step? | no; only after Confirm | tasks.md, Owner to confirm 3 |
 | 6 | If marketing text registration is late or refused, may the project finish with texts shown only on the fake provider? | no; launch checks wait for it | tasks.md, Owner to confirm 5 |
 | 7 | Staff see contacts and press Do not contact; only Managers and Admins change, merge, import and export. Right? | as built | D-029, D-030, D-036, D-041 |
 | 8 | Unit counts in the catalog are 317G 4, 325G 3, 35P 1 (the website's feed, which counts one unit kept out of use). Right? | as seeded; used by nothing yet | D-024 |
 
+| 9 | While test mode is on, may staff alerts go to every active user without the test list? | no; the home page names who is left out | spec tasks.md B21 |
+| 10 | May the chat ask for name and phone right after the machine? Today the phone is the ninth question, and a visitor who leaves before it leaves no lead. | the brief's order | chatengine/default_flow.json |
+| 11 | Should "Something else" and "Talk to a person" also offer optional name and "what do you need" boxes after the phone number? | they ask for the phone only | chat.md section 3 |
+| 12 | Is (904) 204-9225 (chat.md section 6) the office number to show in the chat? | blank until an Admin types it | |
+
 Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
+
+Before the chat goes on the website: `RUNBOOK.md`, "Put the website chat in front of visitors".
 
 ## What the import's heading and lock rules still get wrong
 

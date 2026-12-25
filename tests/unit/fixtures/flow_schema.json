@@ -1,0 +1,16 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["schema","start","next","steps"],"additionalProperties":false,
+ "properties":{"schema":{"const":1},"start":{"$ref":"#/$defs/sid"},"next":{"type":"integer","minimum":1},"steps":{"type":"array","minItems":1,"maxItems":200,"items":{"$ref":"#/$defs/step"}}},
+ "$defs":{"sid":{"type":"string","pattern":"^s[0-9]+$"},
+  "step":{"type":"object","required":["id","kind","x","y","text","buttons"],"additionalProperties":false,"properties":{
+   "id":{"$ref":"#/$defs/sid"},"kind":{"enum":["message","menu","question","condition","action","end"]},"x":{"type":"integer"},"y":{"type":"integer"},
+   "text":{"type":"string","maxLength":1000},"buttons":{"type":"array","maxItems":12,"items":{"$ref":"#/$defs/button"}},
+   "save_as":{"enum":["machine","attachments","operator","delivery","zip","start_at","return_at","name","phone","email","note"]},
+   "select":{"enum":["one","many"]},"optional":{"type":"boolean"},
+   "test":{"type":"object","required":["var","op"],"additionalProperties":false,"properties":{"var":{"type":"string"},"op":{"enum":["is","is_not","includes","is_set"]},"value":{"type":"string"}}},
+   "mode":{"enum":["quote","close"]},"done_text":{"type":"string","maxLength":1000},"actions":{"$ref":"#/$defs/actions"}}},
+  "button":{"type":"object","required":["id","label","target"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^b[0-9]+$"},
+   "label":{"type":"string","minLength":1,"maxLength":60},"target":{"anyOf":[{"$ref":"#/$defs/sid"},{"type":"null"}]},"value":{"type":"string"},"actions":{"$ref":"#/$defs/actions"}}},
+  "actions":{"type":"array","items":{"type":"object","required":["id","type"],"additionalProperties":false,"properties":{"id":{"type":"string","pattern":"^a[0-9]+$"},
+   "type":{"enum":["create_lead","send_email","send_sms","notify_team","handover"]},
+   "to":{"type":"object","required":["kind"],"properties":{"kind":{"enum":["all_users","role","user","main_number","visitor","custom"]},"value":{"type":"string"}}},
+   "subject":{"type":"string","maxLength":150},"body":{"type":"string","maxLength":2000},"template":{"type":"string"}}}}}}

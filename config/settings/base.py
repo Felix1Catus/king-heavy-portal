@@ -54,6 +54,8 @@ PROVIDER_SMS = provider("PROVIDER_SMS")
 PROVIDER_EMAIL = provider("PROVIDER_EMAIL")
 FORCE_TEST_MODE = env("FORCE_TEST_MODE", "1") != "0"
 FAKE_DELIVERS = env("FAKE_DELIVERS") == "1"
+# Offers by email stay blocked until the footer and unsubscribe exist (task D7).
+MARKETING_EMAIL_ENABLED = False
 
 INSTALLED_APPS = [
     "unfold",  # before the admin, whose site it replaces
@@ -204,6 +206,18 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
 USE_I18N = True
 USE_TZ = True
+
+# The public chat (apps/chat). Turnstile is on only when the site key is set here and the secret
+# key is saved under provider keys.
+TURNSTILE_SITE_KEY = env("TURNSTILE_SITE_KEY")
+TURNSTILE_HOSTNAME = env("TURNSTILE_HOSTNAME")
+TURNSTILE_ACTION = env("TURNSTILE_ACTION", "chat-start")
+CHAT_STARTS_PER_10_MIN = int(env("CHAT_STARTS_PER_10_MIN", "5"))  # per visitor address
+CHAT_STARTS_PER_DAY = int(env("CHAT_STARTS_PER_DAY", "30"))  # per visitor address
+CHAT_EVENTS_PER_MINUTE = 60  # per chat
+CHAT_FAILURES_PER_SESSION = 20  # refused answers before a chat offers the phone only
+CHAT_SESSIONS_PER_PHONE_DAY = 5  # chats that may give one phone number
+CHAT_LINES_PER_SESSION = 300  # transcript lines before a chat offers the phone only
 
 # Proxies of our own in front of the app, whose X-Forwarded-For entry can be trusted.
 ALLAUTH_TRUSTED_PROXY_COUNT = 0

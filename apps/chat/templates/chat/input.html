@@ -1,0 +1,7 @@
+<label class="{% if control.input != "datetime" %}sr{% else %}hint{% endif %}" for="answer">{% if control.input == "datetime" %}Date and time{% else %}{{ view.text }}{% endif %}</label>
+{% if control.input == "textarea" %}
+<textarea id="answer" name="text" rows="3" maxlength="1000"{% if view.errors %} aria-invalid="true" aria-describedby="error"{% endif %}>{{ control.value }}</textarea>
+{% else %}
+<input id="answer" name="text" value="{{ control.value }}"{% if view.errors %} aria-invalid="true" aria-describedby="error"{% endif %}{% if control.input == "tel" %} type="tel" autocomplete="tel" placeholder="Phone number"{% elif control.input == "email" %} type="email" autocomplete="email" placeholder="Email address"{% elif control.input == "zip" %} type="text" inputmode="numeric" autocomplete="postal-code" placeholder="ZIP code" maxlength="10"{% elif control.input == "datetime" %} type="datetime-local"{% elif control.id == "name" %} type="text" autocomplete="name" placeholder="Your name" maxlength="80"{% else %} type="text"{% endif %}>
+{% endif %}
+{% for message in view.errors.values %}<p class="error" id="error" role="alert">{{ message }}</p>{% endfor %}

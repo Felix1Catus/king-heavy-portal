@@ -52,7 +52,7 @@ def test_the_template_screen_works(page, owner_page, errors):
     expect(page.get_by_text("was added successfully")).to_be_visible()
     clean()
     assert Template.objects.get(name="Offer").body == "Hi {first_name|there}"
-    page.locator("#result_list").get_by_role("link", name="Offer").click()
+    page.locator("#result_list").get_by_role("link", name="Offer", exact=True).click()
     expect(page.get_by_text("1 segment(s), GSM-7")).to_be_visible()
     clean()
     assert errors == []

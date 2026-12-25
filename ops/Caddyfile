@@ -25,11 +25,15 @@
 	request_body @intake {
 		max_size 32KB
 	}
+	@google path /hooks/google-ads/*
+	request_body @google {
+		max_size 64KB
+	}
 	@inbound path /anymail/postmark/inbound/*
 	request_body @inbound {
 		max_size 50MB
 	}
-	@other not path /chat/* /api/intake/* /anymail/postmark/inbound/*
+	@other not path /chat/* /api/intake/* /hooks/google-ads/* /anymail/postmark/inbound/*
 	request_body @other {
 		max_size 12MB
 	}

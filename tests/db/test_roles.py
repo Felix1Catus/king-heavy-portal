@@ -24,6 +24,7 @@ from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from apps.imports.models import ImportBatch
+from apps.leads.models import Alert, Lead
 from apps.messaging.models import Template
 from tests.conftest import enrol
 
@@ -63,6 +64,16 @@ ROWS = {
     "healthz_web": ("/healthz/web", EVERYONE),
     # 503 for everyone here: BACKUP_CHECK is off outside the server.
     "healthz_backup": ("/healthz/backup", ("503",) * 5),
+    # the public chat: open to anyone, signed in or not; its three posts refuse a GET
+    "chat:widget": ("/chat/widget.js", EVERYONE),
+    "chat:frame": ("/chat/frame", EVERYONE),
+    "chat:start": ("/chat/start", ("405",) * 5),
+    "chat:resume": ("/chat/resume", ("405",) * 5),
+    "chat:event": ("/chat/event", ("405",) * 5),
+    "chat:health": ("/chat/health", EVERYONE),
+    "chat:test": ("/chat/test", EVERYONE),
+    # Google Ads: a POST only, checked by the key in its body
+    "hooks:google_ads_lead_form": ("/hooks/google-ads/lead-form/", ("405",) * 5),
     # ours: a POST only
     "skip_authenticator": ("/accounts/2fa/skip/", ("login", "405", "405", "405", "405")),
     # allauth
@@ -207,6 +218,20 @@ ROWS = {
         view=MANAGERS, add=MANAGERS, delete=NOBODY,
     ),
     "admin:imports_importbatch_conflicts": ("/admin/imports/importbatch/conflicts/", MANAGERS),
+    # leads: everyone works them
+    **admin_model(
+        "leads/alert", "leads_alert", "{alert}", view=SIGNED_IN, add=NOBODY, delete=NOBODY
+    ),
+    "admin:leads_alert_test": (  # a POST only
+        "/admin/leads/alert/send-test/", ("login", "403", "403", "405", "405"),
+    ),
+    **admin_model(
+        "leads/lead", "leads_lead", "{lead}", view=SIGNED_IN, add=SIGNED_IN, delete=ADMINS
+    ),
+    "admin:leads_lead_export": ("/admin/leads/lead/export/", MANAGERS),
+    "admin:leads_lead_mark": (  # a POST only
+        "/admin/leads/lead/{lead}/mark/", ("login", "405", "405", "405", "405"),
+    ),
 }  # fmt: skip
 
 
@@ -264,6 +289,8 @@ def things(clean_queue, make_user):
         "other_contact": Contact.objects.create(first_name="Bo").pk,
         "contact_group": ContactGroup.objects.create(name="Best").pk,
         "tag": contact.tags.get().pk,
+        "lead": Lead.objects.create(phone="+19045550100").pk,
+        "alert": Alert.objects.create(kind="test", channel="email", dedupe_key="k").pk,
         "equipment": machine.pk,
         "attachment": machine.attachments.first().pk,
         "price": Price.objects.create(equipment=machine, unit="day", amount=1).pk,

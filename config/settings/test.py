@@ -10,6 +10,7 @@ FIELD_ENCRYPTION_KEYS = FIELD_ENCRYPTION_KEYS or [Fernet.generate_key().decode()
 PROVIDER_SMS = PROVIDER_EMAIL = "fake"
 FAKE_DELIVERS = True
 FORCE_TEST_MODE = False  # tests exercise the database switch
+TURNSTILE_SITE_KEY = TURNSTILE_HOSTNAME = ""
 INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
 # Fast hashing: many tests make users. Production keeps Django's default.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

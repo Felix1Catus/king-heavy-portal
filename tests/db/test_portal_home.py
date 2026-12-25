@@ -20,6 +20,7 @@ CAMPAIGNS = [
     "Do not contact",
 ]
 RECORDS = ["Tags", "Consent history", "Consent wording"]
+LEADS = ["Leads", "Team alerts"]
 CATALOG = ["Machines", "Attachments", "Prices", "Delivery zones", "ZIP codes"]
 ADMIN_SETTINGS = ["Company settings", "People", "Roles", "Test addresses", "Provider keys"]
 ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
@@ -27,34 +28,34 @@ ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 BOTH = {"SMS & email campaigns": CAMPAIGNS, "Consent & records": RECORDS}
 SIDEBAR = {
     "owner": {
-        "Web chat": CATALOG,
+        "Web chat": [*LEADS, *CATALOG],
         **BOTH,
         "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
-        "Web chat": CATALOG,
+        "Web chat": [*LEADS, *CATALOG],
         **BOTH,
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
     },
-    "Manager": BOTH,
-    "Staff": {"SMS & email campaigns": ["Contacts", "Groups"]},
+    "Manager": {"Web chat": LEADS, **BOTH},
+    "Staff": {"Web chat": LEADS, "SMS & email campaigns": ["Contacts", "Groups"]},
 }
 # The home page's links: (web chat, campaigns, setup)
 HOME_LINKS = {
     "owner": (
-        ["Machines", "Prices", "Delivery zones"],
+        ["Leads", "Website chat", "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
     ),
     "Admin": (
-        ["Machines", "Prices", "Delivery zones"],
+        ["Leads", "Website chat", "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         ADMIN_SETTINGS,
     ),
-    "Manager": ([], ["Contacts", "Groups", "Message templates"], []),
-    "Staff": ([], ["Contacts", "Groups"], []),
+    "Manager": (["Leads", "Website chat"], ["Contacts", "Groups", "Message templates"], []),
+    "Staff": (["Leads", "Website chat"], ["Contacts", "Groups"], []),
 }
 
 
@@ -88,9 +89,9 @@ def test_the_home_page(role, client, sign_in):
     )
     assert got == HOME_LINKS[role]
     page = response.content.decode()
-    for text in ("Chat flow editor", "Website chat", "Facebook Messenger and Google Ads"):
+    for text in ("Chat flow editor", "Website chat"):
         assert text in page
-    assert page.count("<em>Coming soon</em>") == 4
+    assert page.count("<em>Coming soon</em>") == 2
     assert ('id="settings-title"' in page) == bool(HOME_LINKS[role][2])
 
 

@@ -1,0 +1,4 @@
+<div class="notice" role="alert"{% if reset %} data-reset{% endif %}>
+<p>{{ message }}</p>
+{% if office %}<p><a href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a></p>{% endif %}
+</div>
