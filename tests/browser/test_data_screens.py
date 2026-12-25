@@ -1,5 +1,6 @@
 """A13 to A17: the data screens in a real browser, under the admin CSP policy."""
 
+import time
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,7 @@ from playwright.sync_api import expect
 
 from apps.catalog.models import Attachment, Equipment, ZipCode
 from apps.consent.models import Suppression
+from apps.contacts.admin import ContactAdmin
 from apps.contacts.models import Contact, Group
 from apps.contacts.services import add_method
 from apps.messaging.models import Template
@@ -52,6 +54,47 @@ def test_the_template_screen_works(page, owner_page, errors):
     assert Template.objects.get(name="Offer").body == "Hi {first_name|there}"
     page.locator("#result_list").get_by_role("link", name="Offer").click()
     expect(page.get_by_text("1 segment(s), GSM-7")).to_be_visible()
+    clean()
+    assert errors == []
+
+
+def test_the_contact_page_saves_what_a_browser_cannot_show(page, owner_page, errors, monkeypatch):
+    """A lone CR and tags with a quote or a line break, as imported from cells; Save twice."""
+    open_page, clean = owner_page
+    contact = Contact.objects.create(first_name="Ann", company="Lee\rRoofing", notes="gate\rcode")
+    contact.tags.add('12" bucket', "VIP\nNet 30")
+    add_method(contact, "phone", "9045550100")
+    saved = page.get_by_text("was changed successfully")
+    refused = page.get_by_text("changed since this page was opened")
+
+    open_page(f"contacts/contact/{contact.pk}/change/")
+    page.fill("textarea[name=notes]", "new note")
+    page.locator('[name="_continue"]').click()
+    expect(saved).to_be_visible()
+    contact.refresh_from_db()
+    assert contact.notes == "new note"
+    assert sorted(contact.tags.names()) == ['12" bucket', "VIP\nNet 30"]
+    clean()
+
+    posts, save_model = [], ContactAdmin.save_model
+
+    def slowly(*args):  # so that the second press comes while the first is being saved
+        posts.append(1)
+        time.sleep(0.5)
+        save_model(*args)
+
+    monkeypatch.setattr(ContactAdmin, "save_model", slowly)
+    page.fill("input[name=methods-0-value]", "(904) 555-0111")
+    page.evaluate("""() => {
+        const save = document.querySelector('[name=_continue]');
+        setTimeout(() => save.click(), 0);
+        setTimeout(() => save.click(), 200);
+    }""")
+    page.wait_for_timeout(2_500)  # the second post's answer is the page left showing
+    assert len(posts) == 2  # both presses reached the save
+    expect(saved).to_be_visible()
+    expect(refused).to_have_count(0)
+    assert contact.methods.get().value == "+19045550111"
     clean()
     assert errors == []
 

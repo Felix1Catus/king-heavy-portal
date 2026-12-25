@@ -12,12 +12,24 @@ from unfold.widgets import (
     UnfoldAdminTextInputWidget,
 )
 
+from apps.core import normalize
+
 from .filters import UnknownFilter, filtered
 from .models import Contact, Group
 
 
 class UnfoldTagWidget(TagWidget, UnfoldAdminTextInputWidget):
     pass
+
+
+def _lines(text):
+    """Every line break as LF. A page's reader and a browser's post turn a lone CR into one too."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _tags_in_box(text):
+    """The tags a text box holding `text` would send. It keeps no line break."""
+    return parse_tags(text.replace("\r", "").replace("\n", ""))
 
 
 class SeenTagField(TagField):
@@ -30,7 +42,7 @@ class SeenTagField(TagField):
 
     def has_changed(self, initial_value, data_value):
         if isinstance(initial_value, str):  # from the hidden input
-            return parse_tags(initial_value) != parse_tags(data_value or "")
+            return _tags_in_box(initial_value) != _tags_in_box(data_value or "")
         return super().has_changed(initial_value, data_value)
 
 
@@ -73,7 +85,7 @@ class ShownValuesForm(forms.ModelForm):
     @staticmethod
     def _as_compared(name, value):
         """A value as posted or as stored, in one shape."""
-        return str(value or "").replace("\r\n", "\n").strip()
+        return _lines(str(value or "")).strip()
 
 
 class ContactForm(ShownValuesForm):
@@ -86,7 +98,7 @@ class ContactForm(ShownValuesForm):
         field_classes = {"tags": SeenTagField}
 
     def clean_notes(self):
-        return self.cleaned_data["notes"].replace("\r\n", "\n")  # browsers send CR LF
+        return _lines(self.cleaned_data["notes"])  # browsers send CR LF
 
     def clean(self):
         cleaned = super().clean()
@@ -98,13 +110,23 @@ class ContactForm(ShownValuesForm):
     def _as_compared(name, value):
         if name != "tags":
             return ShownValuesForm._as_compared(name, value)
-        if value is None or isinstance(value, str):
-            return parse_tags(value or "")
-        return sorted(tag.name for tag in value)
+        if value is not None and not isinstance(value, str):
+            # Stored tags as the box shows them: a quote or a line break does not survive it.
+            value = edit_string_for_tags(value)
+        return _tags_in_box(value or "")
 
 
 class MethodForm(ShownValuesForm):
     """One phone or email row of the contact page."""
+
+    @staticmethod
+    def _as_compared(name, value):
+        """A number or address typed another way is the stored one: Save pressed twice."""
+        text = ShownValuesForm._as_compared(name, value)
+        if name != "value":
+            return text
+        number = normalize.phone(text)
+        return number.e164 if number else normalize.email(text) or text
 
     def clean(self):
         cleaned = super().clean()

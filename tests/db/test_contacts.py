@@ -177,9 +177,15 @@ class _Fields(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.data, self.inside, self.textarea, self.select = {}, False, None, None
 
+    def feed(self, data):
+        # A browser reads CR LF and a lone CR of a page as one line break.
+        super().feed(data.replace("\r\n", "\n").replace("\r", "\n"))
+
     def handle_starttag(self, tag, attrs):
         # A browser sends every line break of every value as CR LF, hidden ones too.
         attrs = {key: (value or "").replace("\n", "\r\n") for key, value in attrs}
+        if tag == "input" and attrs.get("type") == "text":
+            attrs["value"] = attrs.get("value", "").replace("\r\n", "")  # a text box keeps none
         if tag == "form":
             self.inside = attrs.get("id") == "contact_form"
         name = attrs.get("name")
@@ -370,6 +376,64 @@ def test_the_page_still_edits_and_removes_its_own_numbers(client, sign_in):
     edit = {"methods-1-value": "904 555 0111", "methods-0-DELETE": "on"}
     assert save(client, contact, fields | edit).status_code == 302
     assert methods_of(contact) == [("phone", "+19045550111", True)]
+
+
+@pytest.mark.parametrize(
+    "tags", [['12" bucket'], ['24" auger', "vip"], ["VIP\nNet 30"], ["two\r\nlines", "a,b"]]
+)
+def test_a_tag_that_a_text_box_cannot_hold_does_not_block_the_page(client, sign_in, tags):
+    sign_in("Manager")
+    contact = make(tags=tags)
+    stored = sorted(contact.tags.names())
+    assert save(client, contact, page_fields(client, contact)).status_code == 302
+    edit = page_fields(client, contact) | {"company": "Acme"}
+    assert save(client, contact, edit).status_code == 302
+    contact.refresh_from_db()
+    assert (contact.company, sorted(contact.tags.names())) == ("Acme", stored)  # not rewritten
+
+    older = page_fields(client, contact) | {"tags": "mine"}
+    contact.tags.add("theirs")  # and somebody else's tag is still not written over
+    assert "changed since this page" in save(client, contact, older).content.decode()
+    for typed, left in (("fleet", ["fleet"]), ("", [])):
+        edit = page_fields(client, contact) | {"tags": typed}
+        assert save(client, contact, edit).status_code == 302
+        assert list(contact.tags.names()) == left
+
+
+@pytest.mark.parametrize("stored", ["gate 12\rcall first", "gate 12\r\r\ncall first", "a\r"])
+def test_a_lone_carriage_return_does_not_block_the_page(client, sign_in, stored):
+    sign_in("Manager")
+    contact = make(notes=stored, company="Lee\rRoofing")
+    assert save(client, contact, page_fields(client, contact)).status_code == 302
+    contact.refresh_from_db()
+    assert contact.notes == stored  # nothing was typed in it
+    fields = page_fields(client, contact)
+    edit = fields | {"notes": fields["notes"] + " more"}
+    assert save(client, contact, edit).status_code == 302
+    contact.refresh_from_db()
+    assert contact.notes.endswith(" more")
+    assert "\r" not in contact.notes
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"methods-1-value": "(904) 555-0111"},
+        {"methods-1-value": "904.555.0111 ext 4"},
+        {"methods-0-value": "Ann.New@Example.com"},
+        {"methods-0-value": "<Ann.New@example.com>"},
+        {"last_name": " Changed "},
+        {"tags": "fleet,vip"},
+        {"notes": "a\r\nb  "},
+    ],
+)
+def test_save_pressed_twice_is_not_taken_for_a_change_by_somebody_else(client, sign_in, edit):
+    sign_in("Manager")
+    contact = make(phone="9045550100", email="ann@example.com", tags=["vip"])
+    fields = page_fields(client, contact) | edit
+    assert save(client, contact, fields).status_code == 302
+    again = save(client, contact, fields)  # the second press sends the same page
+    assert again.status_code == 302, again.content.decode().count("changed since this page")
 
 
 def test_the_screen_refuses_a_number_twice(client, sign_in):
