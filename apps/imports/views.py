@@ -28,7 +28,7 @@ ROWS_A_PAGE = 50
 
 
 class UploadView(UnfoldModelAdminViewMixin, FormView):
-    title = "Upload a spreadsheet"
+    title = "Import contacts"
     permission_required = "accounts.run_import"
     template_name = "admin/imports/upload.html"
     form_class = UploadForm

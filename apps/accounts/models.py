@@ -43,6 +43,9 @@ class User(AbstractUser):
         blank=True,
         help_text="Date of the written agreement. Without it no texts are sent to this user.",
     )
+    skipped_authenticator_at = models.DateTimeField(
+        "skipped the authenticator app on", null=True, blank=True, editable=False
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

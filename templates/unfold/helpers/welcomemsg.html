@@ -1,0 +1,27 @@
+{% comment %}Unfold's own, with the portal's trail (apps/core/templatetags/portal.py).{% endcomment %}
+{% load i18n unfold portal %}
+
+<div class="flex flex-row grow font-semibold items-center min-w-0 me-3">
+  {% if is_nav_sidebar_enabled and not is_popup %}
+    <button type="button" class="cursor-pointer flex flex-row items-center" aria-label="Menu" x-on:click="sidebarToggle()">
+      <span class="material-symbols-outlined rtl:-scale-x-100" x-text="sidebarOpen ? 'left_panel_close' : 'left_panel_open'">left_panel_close</span>
+    </button>
+    <span class="block bg-base-200 h-5 mx-3 w-px dark:bg-base-700"></span>
+  {% endif %}
+
+  {% if not is_popup %}
+    {% include "unfold/helpers/header_back_button.html" %}
+  {% endif %}
+
+  <h1 class="portal-trail text-important">
+    {% trail as parts %}
+    {% for title, link in parts %}
+      {% if link %}<a href="{{ link }}">{{ title|capfirst }}</a>{% else %}<span>{{ title|capfirst }}</span>{% endif %}
+    {% endfor %}
+    {% if cl and cl.full_result_count != cl.result_count and cl.paginator|class_name != "InfinitePaginator" %}
+      <small class="font-medium text-subtle text-xs">
+        {% blocktranslate count counter=cl.result_count %}{{ counter }} result{% plural %}{{ counter }} results{% endblocktranslate %} (<a href="?{% if cl.is_popup %}_popup=1{% endif %}">{% if cl.show_full_result_count %}{% blocktranslate with full_result_count=cl.full_result_count %}{{ full_result_count }} total{% endblocktranslate %}{% else %}{% translate "Show all" %}{% endif %}</a>)
+      </small>
+    {% endif %}
+  </h1>
+</div>

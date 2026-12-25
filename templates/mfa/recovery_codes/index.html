@@ -1,0 +1,6 @@
+{% extends "mfa/recovery_codes/index.html" %}
+{% comment %}allauth's page, and the way on once the codes are saved.{% endcomment %}
+{% block content %}
+  {{ block.super }}
+  <a class="onward" href="{% url 'admin:index' %}">Continue to the portal</a>
+{% endblock content %}

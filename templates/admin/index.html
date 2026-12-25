@@ -1,0 +1,73 @@
+{% extends "admin/base.html" %}
+{% comment %}The home page: the two parts of the portal, then settings (apps/core/navigation.py).{% endcomment %}
+
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+
+{% block branding %}{% include "unfold/helpers/site_branding.html" %}{% endblock %}
+
+{% block content %}
+<div class="portal-home">
+  {% with start=home.start %}
+    {% if start %}
+      <div class="portal-start">
+        <div>
+          <h2>{{ start.title }}</h2>
+          <p>{{ start.text }}</p>
+        </div>
+        {% if start.link %}<a class="portal-button" href="{{ start.link }}">{{ start.action }}</a>{% endif %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <div class="portal-sections">
+    {% for section in home.sections %}
+      <section class="portal-card" id="{{ section.key }}" aria-labelledby="{{ section.key }}-title">
+        <header>
+          <span class="material-symbols-outlined" aria-hidden="true">{{ section.icon }}</span>
+          <div>
+            <h2 id="{{ section.key }}-title">{{ section.title }}</h2>
+            <p>{{ section.purpose }}</p>
+          </div>
+        </header>
+        {% if section.actions %}
+          <ul class="portal-actions">
+            {% for action in section.actions %}
+              <li>
+                <a href="{{ action.link }}">
+                  <span class="material-symbols-outlined" aria-hidden="true">{{ action.icon }}</span>
+                  <span><strong>{{ action.title }}</strong><small>{{ action.hint }}</small></span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+        <ul class="portal-coming">
+          {% for icon, name, text in section.coming %}
+            <li>
+              <span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>
+              <span><strong>{{ name }}</strong><small>{{ text }}</small></span>
+              <em>Coming soon</em>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </div>
+
+  {% if home.setup %}
+    <section class="portal-setup" id="settings" aria-labelledby="settings-title">
+      <h2 id="settings-title">Settings</h2>
+      <ul>
+        {% for action in home.setup %}
+          <li>
+            <a href="{{ action.link }}">
+              <span class="material-symbols-outlined" aria-hidden="true">{{ action.icon }}</span>
+              {{ action.title }}
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

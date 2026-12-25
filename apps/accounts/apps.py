@@ -7,10 +7,14 @@ class AccountsConfig(AppConfig):
     verbose_name = "People"
 
     def ready(self):
+        from allauth.mfa.signals import authenticator_added
         from auditlog.registry import auditlog
 
+        from . import signals
         from .models import User
         from .roles import sync_roles
+
+        authenticator_added.connect(signals.authenticator_added)
 
         post_migrate.connect(sync_roles)  # no sender: see sync_roles
         auditlog.register(

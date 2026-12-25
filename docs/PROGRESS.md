@@ -640,3 +640,13 @@ A third fault of the same kind came out of the wider generator and was fixed too
 
 **Last fix (D-101):** a private heading wrapped inside its cell is closed. Its three new cases failed on
 the code before.
+
+## After stage a: optional two-factor and the two-section portal (owner's requests, 25 December)
+
+**Tested:** ruff, import contracts, `manage.py check`, 1204 non-browser tests, 17 Chromium browser
+tests; screenshots of the home page and sidebar at desktop and phone widths.
+
+**Not tested:** WebKit (CI runs it); the demo server; the compose stack.
+
+**Open:** for a person who skipped, the password alone is enough to add an authenticator and then
+lift a safeguard (D-102). No Messenger or Google Ads connector is built yet (stage b).
