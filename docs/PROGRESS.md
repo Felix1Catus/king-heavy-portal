@@ -244,7 +244,7 @@ ports instead of 80 and 443, `gcplogs` and image pruning left out.
 | previous sha rolls back | trial stack: v2, then v1 again | passed on the trial stack; **open** on the server |
 | failed healthcheck restores the old TAG | `test_a_release_that_does_not_come_up_puts_the_old_tag_back`; trial stack: a web image that cannot start, one that is unhealthy, a worker that exits | passed |
 | memory use recorded | `memory.log` on the trial stack | recorded there (16 GB machine); **open** on the e2-small |
-| a second deploy passes while `backup.sh` does not exist, and a changed ops file is then in `/opt/portal` | trial stack; `test_a_second_release_passes_before_there_is_a_backup_script`, `test_install_copies_the_release_and_keeps_the_servers_own_files` | passed (task A11 then removes the first half, as planned) |
+| a second deploy passes while `backup.sh` does not exist, and a changed ops file is then in `/opt/portal` | trial stack; `test_install_copies_the_release_and_keeps_the_servers_own_files` (the test for a missing `backup.sh` was replaced by A11's opposite one) | passed (task A11 then removes the first half, as planned) |
 
 **Tested:** also a failed first release, a rollback that fails too, the server's `.env` and `app.env`
 kept, the Caddyfile updated in place; the workflow's shell steps with stand-ins (stops when variables
@@ -274,3 +274,24 @@ step leaving no heartbeat, a missing bucket; `install.sh` installing the timer (
 **Not tested:** Cloud Storage and its permissions; the real images (the stand-ins have no apt packages);
 the timer firing under systemd; `barman-cloud-backup-delete` removing anything (no backup is 30 days
 old); the 90-day lifecycle rule; uptime checks and alert policies; CI's new client-tools step.
+
+### A12: rebuild on a fresh server
+`ops/db/restore.sh` (database image tag now `18.7-2`), `manage.py restore_check`, and in
+`docs/RUNBOOK.md` the monthly drill, the quarterly check of a nightly dump and the replacement of a
+lost server. **No drill has run on Google Cloud, so the task stays open.** "Rehearsal" is as under A11:
+stand-in images and a storage emulator, on the build machine.
+
+| done when | proof | result |
+|---|---|---|
+| new drill VM: image, database and keys rebuilt | rehearsal: a second compose project with an empty volume, from the bucket | passed on stand-ins; **open** on a VM |
+| `restore_check` passes | `tests/db/test_restore_check.py`; rehearsal | passed; **open** |
+| a secret decrypts with Secret Manager keys and with the offline copy | rehearsal: with the server's key file and with a copy; a wrong copy refused | passed with test keys; **open** |
+| time and data age recorded | the drill log table in the RUNBOOK | **open**: the rehearsal's database is tiny, so its time says nothing about the real one |
+| the newest dump restores by the laptop steps, written in RUNBOOK | rehearsal: the steps as written, a key with a passphrase | passed with a test key; **open** with the owner's |
+
+**Tested:** `restore.sh` with a stand-in Barman (latest and point in time, a failed restore, no server
+name); rehearsal also of a restore to a chosen time (the row written after it is absent), of replacing
+a lost server (restore from `portal`, archive and base backup under `portal2`), of signing in on the
+restored copy, and of `restore.sh` refusing a data directory in use.
+**Not tested:** Cloud Storage, a VM, IAP, every `gcloud` command in the drill; the real images; a
+database of real size; `manage.py after_restore`, which is task B17 and does not exist yet.

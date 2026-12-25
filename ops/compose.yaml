@@ -12,7 +12,7 @@ x-app: &app
 
 services:
   db:
-    image: ${IMAGE}/db:18.7-1 # own tag, so releases do not restart PostgreSQL
+    image: ${IMAGE}/db:18.7-2 # own tag, so releases do not restart PostgreSQL
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password

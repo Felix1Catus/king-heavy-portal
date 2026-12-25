@@ -78,6 +78,6 @@ jobs:
       - name: Build the web and database images
         run: |
           docker build -t local/web:dev -f ops/web.Dockerfile .
-          docker build -t local/db:18.7-1 ops/db
+          docker build -t local/db:18.7-2 ops/db
       - name: Compose smoke test
         run: ops/smoke.sh

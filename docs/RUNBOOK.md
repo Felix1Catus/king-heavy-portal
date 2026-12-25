@@ -76,7 +76,7 @@ Where Playwright's own Chromium cannot be installed, set `PW_CHROMIUM_PATH` to o
 Build both images, then run the smoke test (throwaway secrets, removed at the end):
 ```bash
 docker build -t local/web:dev -f ops/web.Dockerfile .
-docker build -t local/db:18.7-1 ops/db
+docker build -t local/db:18.7-2 ops/db
 ops/smoke.sh
 ```
 To keep a stack running instead, make `ops/.env` (git-ignored) with `IMAGE=local`, `TAG=dev`,
@@ -132,3 +132,132 @@ A release takes a base backup first and stops, changing nothing, if that fails. 
 is an error mail to `ADMIN_EMAILS` and does not show in `/healthz/backup`: the monthly drill also
 looks at the newest file in the dumps bucket. Do not create tables or other objects in the `portal`
 database as the `postgres` superuser: the dump runs as `portal` and would fail on them.
+
+## Restore drill, monthly
+Proves that a new machine can be built from the bucket, the registry and Secret Manager alone. Note
+the time at the start. The drill machine can read the backups and cannot write them.
+
+**1. The machine,** from a laptop with `P` and `B` set as in `ops/gcp.md`, in a checkout of the
+released commit (its `ops/` must name the same database image):
+```bash
+gcloud iam service-accounts create portal-drill   # the first time only, like the grants below
+D="serviceAccount:portal-drill@$P.iam.gserviceaccount.com"
+for role in objectViewer legacyBucketReader; do
+  gcloud storage buckets add-iam-policy-binding "gs://$B" --member="$D" --role="roles/storage.$role"
+done
+for role in secretmanager.secretAccessor artifactregistry.reader logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$P" --member="$D" --role="roles/$role" --condition=None
+done
+# Without the portal-web tag: nothing on it is open to the internet.
+gcloud compute instances create portal-drill --zone=us-east1-b --machine-type=e2-small \
+  --image-family=debian-13 --image-project=debian-cloud --boot-disk-size=30GB \
+  --service-account="portal-drill@$P.iam.gserviceaccount.com" --scopes=cloud-platform \
+  --metadata=enable-oslogin=TRUE --shielded-secure-boot
+gcloud compute scp --recurse ops portal-drill:/tmp/ops --zone=us-east1-b --tunnel-through-iap
+gcloud compute ssh portal-drill --zone=us-east1-b --tunnel-through-iap
+```
+
+**2. Its settings.** Install Docker as in `ops/gcp.md` section 4 (the apt and `gcloud auth` lines; no
+swap or reboot settings), then `sudo cp -r /tmp/ops/. /opt/portal/`. In `/opt/portal` write:
+
+- `.env`: the live server's, with `PORTAL_HOST=localhost` and `PG_ARCHIVE_MODE=off`.
+- `release.env`: the live server's (`TAG=...`).
+- `app.env`: the live server's, with `PUBLIC_BASE_URL=https://localhost:8443`,
+  `ALLOWED_HOSTS=localhost,127.0.0.1`, `PROVIDER_SMS=fake`, `PROVIDER_EMAIL=fake`,
+  `FORCE_TEST_MODE=1`, and without the `BACKUP_CHECK` and `DUMP_BUCKET` lines.
+
+**Never start `worker` or `worker-bulk` here**, and never `up -d` without naming services: the copy
+holds real keys and queued jobs.
+
+**3. Keys, database, check:**
+```bash
+sudo /opt/portal/fetch-secrets.sh
+cd /opt/portal
+dc() { sudo docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env "$@"; }
+dc run --rm --no-deps -u postgres --entrypoint restore.sh db portal
+dc up -d --wait db
+dc run --rm web python manage.py restore_check   # if it says "still replaying", run it again
+```
+`restore_check` prints the row counts and the age of the newest data, and fails unless the field keys
+from Secret Manager open the saved provider keys. (To a moment before some damage instead of the
+latest: add the time to the `restore.sh` line, as in `portal "2026-12-24 21:00:00+00"`.) The name after
+`restore.sh db` is the live server's `BACKUP_SERVER`.
+
+**4. The offline copy of the field keys** must open them too. Paste it from the password manager:
+```bash
+sudo install -m 600 -o 10001 /dev/null offline_keys
+sudo nano offline_keys
+dc run --rm -v "$PWD/offline_keys:/run/offline_keys:ro" \
+  -e FIELD_ENCRYPTION_KEYS_FILE=/run/offline_keys web python manage.py restore_check
+sudo rm offline_keys
+```
+
+**5. Look at it.** `dc up -d web caddy` on the machine; on the laptop
+`gcloud compute ssh portal-drill --zone=us-east1-b --tunnel-through-iap -- -L 8443:localhost:443`,
+then open `https://localhost:8443` (the certificate warning is expected), sign in and open a contact
+or a lead. Also look at the date of the newest file in `gs://$B-dumps`.
+
+**6. Record** a line in the table below, then remove the machine:
+```bash
+gcloud compute instances delete portal-drill --zone=us-east1-b
+```
+
+| date | minutes, start to check | age of newest data | offline keys opened them | by |
+|---|---|---|---|---|
+
+## Check a nightly dump, quarterly
+On the owner's laptop, not the drill machine: it cannot read the dumps, and the private key stays
+offline. In a checkout of the released commit, with `B` set. Everything sensitive goes in one folder
+that only you can open, removed at the end.
+```bash
+docker build -t local/web:dev -f ops/web.Dockerfile .
+docker build -t local/db:18.7-2 ops/db
+X=$(mktemp -d); mkdir -m 755 "$X/secrets" "$X/files"
+gcloud storage ls -l "gs://$B-dumps"                                     # pick the newest .gpg
+gcloud storage cp "gs://$B-dumps/NAME.psql.bin.gpg" "$X/files/dump.psql.bin.gpg"
+```
+Put the offline private key in `$X/files/private.asc` and the offline field keys in
+`$X/secrets/field_keys`. Then:
+```bash
+for n in django_secret_key db_password pg_superuser_password anymail_webhook_secret; do
+  openssl rand -hex 32 >"$X/secrets/$n"
+done
+chmod 644 "$X/secrets/"* "$X/files/"*      # readable inside the containers; $X itself stays private
+cp ops/app.env.example ops/app.env          # fake providers, test mode forced
+printf 'IMAGE=local\nTAG=dev\nSECRETS_DIR=%s\nPORTAL_HOST=localhost\nBACKUP_BUCKET=unused\n' \
+  "$X/secrets" >"$X/env"
+dc() { docker compose -p dumpcheck -f ops/compose.yaml --env-file "$X/env" "$@"; }
+dc up -d --wait db                          # never the workers
+dc run --rm -v "$X/files:/restore:ro" web sh -c 'gpg --batch --import /restore/private.asc &&
+  python manage.py dbrestore --decrypt --noinput --input-path /restore/dump.psql.bin.gpg &&
+  python manage.py restore_check'           # asks for the key passphrase
+dc down -v
+rm -rf "$X" ops/app.env
+```
+
+## If the server is lost
+1. Delete what is left of it (turn deletion protection off first). Make `portal-vm` again with the
+   `gcloud compute instances create` command of `ops/gcp.md` section 3 (the address and firewall rules
+   are still there, so the DNS does not change), then set it up as section 4 says.
+2. Copy `ops/` to `/opt/portal` and write `.env`, `app.env` and `release.env` as on the old server,
+   but with **`BACKUP_SERVER=portal2`** (then `portal3`, ...), so that the new WAL stays apart from
+   the old. `sudo /opt/portal/fetch-secrets.sh`.
+3. With `dc` as above, restore the old server's backups, then start the database:
+```bash
+dc run --rm --no-deps -u postgres --entrypoint restore.sh db portal
+dc run --rm --no-deps -u postgres --entrypoint barman-cloud-check-wal-archive db \
+  --cloud-provider google-cloud-storage "gs://$(sed -n 's/^BACKUP_BUCKET=//p' .env)/pg" portal2
+dc up -d --wait db
+dc run --rm web python manage.py restore_check
+```
+4. **Before the workers start:** `dc run --rm web python manage.py after_restore` pauses sending and
+   holds queued messages. That command comes with task B17: real sending must not be switched on before
+   it exists.
+5. `dc up -d`, then turn the timer on and take a base backup:
+```bash
+sudo cp systemd/portal-backup.service systemd/portal-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now portal-backup.timer
+sudo systemctl start portal-backup.service
+```
+The daily run prunes only the new name. After 30 days, delete the old name's files by hand, from the
+laptop: `gcloud storage rm --recursive "gs://$B/pg/portal"` (the old `BACKUP_SERVER`, never the new).

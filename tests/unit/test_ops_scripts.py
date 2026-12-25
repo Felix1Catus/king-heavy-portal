@@ -42,8 +42,9 @@ def test_shellcheck_finds_nothing():
     assert run.returncode == 0, run.stdout
 
 
-def test_the_shell_blocks_of_the_set_up_guide_parse():
-    blocks = re.findall(r"```bash\n(.*?)```", (OPS / "gcp.md").read_text(), re.DOTALL)
+@pytest.mark.parametrize("guide", ["ops/gcp.md", "docs/RUNBOOK.md"])
+def test_the_shell_blocks_of_the_guides_parse(guide):
+    blocks = re.findall(r"```bash\n(.*?)```", (OPS.parent / guide).read_text(), re.DOTALL)
     assert blocks
     for block in blocks:
         run = subprocess.run(["bash", "-n"], input=block, capture_output=True, text=True)  # noqa: S603, S607
