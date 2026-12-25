@@ -145,7 +145,7 @@ def test_nobody_can_give_a_group_the_test_mode_permission(client, sign_in):
 def test_login_records_are_the_owners_alone(client, sign_in, make_user):
     other = make_user("Staff")
     secret = enrol(other)
-    authenticator = Authenticator.objects.get(user=other)
+    authenticator = Authenticator.objects.get(user=other, type=Authenticator.Type.TOTP)
     urls = [
         "/admin/account/emailaddress/",
         "/admin/mfa/authenticator/",

@@ -5,10 +5,12 @@ import time
 import pytest
 from allauth.mfa.totp.internal.auth import format_hotp_value, hotp_value
 from django.core.cache import cache
+from django.db import connection
 from playwright.sync_api import expect
+from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.accounts.models import User
-from apps.core import csp
+from apps.core import csp, jobs, tasks
 
 pytestmark = pytest.mark.browser
 
@@ -63,7 +65,27 @@ def test_admin_pages_work_under_their_policy(page, live_server, errors):
     assert (added.mobile, added.is_staff) == ("+19045550100", True)
     assert [group.name for group in added.groups.all()] == ["Staff"]
 
-    for path in ("/admin/accounts/user/", f"/admin/accounts/user/{added.pk}/change/"):
+    # Queue tables are not emptied between browser runs, so this test's job is picked out by id.
+    job = ProcrastinateJob.objects.get(pk=jobs.defer(tasks.heartbeat_rt, timestamp=0))
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE procrastinate_jobs SET status = 'failed' WHERE id = %s", [job.pk])
+    for path in (
+        "/admin/accounts/user/",
+        f"/admin/accounts/user/{added.pk}/change/",
+        "/admin/core/activityevent/",
+        "/admin/auditlog/logentry/",
+        f"/admin/procrastinate/procrastinatejob/{job.pk}/change/",
+        "/admin/procrastinate/procrastinatejob/",
+    ):
         page.goto(f"{live_server.url}{path}")
         clean()
+
+    # Retry the failed job with the list's action bar.
+    page.locator(f'input[name="_selected_action"][value="{job.pk}"]').check()
+    page.locator('select[name="action"]').select_option("retry")
+    page.get_by_role("button", name="Run").click()
+    expect(page.get_by_text("1 failed job(s) queued again.")).to_be_visible()
+    clean()
+    job.refresh_from_db()
+    assert job.status == "todo"
     assert errors == []

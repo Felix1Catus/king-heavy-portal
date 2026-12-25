@@ -1,0 +1,189 @@
+"""Every URL, requested by every kind of person (tasks.md: each new URL gets a row here).
+
+A URL without a row fails the run, and so does a row without a URL. The rows are GETs; what may be
+changed by a POST is tested with the screen it belongs to.
+"""
+
+from urllib.parse import urlsplit
+
+import pytest
+from allauth.account.models import EmailAddress
+from allauth.mfa.models import Authenticator
+from auditlog.models import LogEntry
+from django.contrib.auth.models import Group
+from django.contrib.contenttypes.models import ContentType
+from django.test import override_settings
+from django.urls import URLPattern, get_resolver
+from django.utils import timezone
+from procrastinate.contrib.django.models import ProcrastinateJob
+
+from apps.core import jobs, tasks
+from apps.core.models import ActivityEvent, Heartbeat
+from tests.conftest import enrol
+
+ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
+
+# What a GET answers, per role in that order. "login": sent to the sign-in page. "again": asked for
+# the password once more. Signed-in users have their second code set up.
+EVERYONE = ("200", "200", "200", "200", "200")
+VISITORS = ("200", "302", "302", "302", "302")  # signed-in users are sent on
+SIGNED_IN = ("login", "200", "200", "200", "200")
+ADMINS = ("login", "403", "403", "200", "200")
+OWNER = ("login", "403", "403", "403", "200")
+NOBODY = ("login", "403", "403", "403", "403")
+AGAIN = ("login", "again", "again", "again", "again")
+SENT_ON = ("login", "302", "302", "302", "302")
+
+
+def admin_model(path, app_model, obj, *, view, add, delete):
+    """The five pages every admin model has, and the bare object address that redirects."""
+    base = f"/admin/{path}/"
+    name = f"admin:{app_model}"
+    return {
+        f"{name}_changelist": (base, view),
+        f"{name}_add": (f"{base}add/", add),
+        f"{name}_history": (f"{base}{obj}/history/", view),
+        f"{name}_delete": (f"{base}{obj}/delete/", delete),
+        f"{name}_change": (f"{base}{obj}/change/", view),
+        f"admin/{path}/<path:object_id>/": (f"{base}{obj}/", SENT_ON),
+    }
+
+
+# URL name (or route, where Django gives none) -> (address to request, answers)
+ROWS = {
+    "healthz": ("/healthz", EVERYONE),
+    "healthz_web": ("/healthz/web", EVERYONE),
+    # allauth
+    "account_login": ("/accounts/login/", VISITORS),
+    "account_logout": ("/accounts/logout/", SIGNED_IN),
+    "account_inactive": ("/accounts/inactive/", EVERYONE),
+    "account_signup": ("/accounts/signup/", VISITORS),  # visitors are told it is closed
+    "account_reauthenticate": ("/accounts/reauthenticate/", SIGNED_IN),
+    "account_request_reauthentication_code": ("/accounts/reauthenticate/code/", AGAIN),
+    "account_confirm_reauthentication_code": ("/accounts/reauthenticate/code/confirm/", SENT_ON),
+    "account_email": ("/accounts/email/", ("404",) * 5),  # closed: see config/urls.py
+    "account_email_verification_sent": ("/accounts/confirm-email/", EVERYONE),
+    "account_change_password": ("/accounts/password/change/", SIGNED_IN),
+    "account_set_password": ("/accounts/password/set/", SENT_ON),
+    "account_reset_password": ("/accounts/password/reset/", EVERYONE),
+    "account_confirm_login_code": ("/accounts/login/code/confirm/", SENT_ON),
+    "account_confirm_email": ("/accounts/confirm-email/nokey/", EVERYONE),
+    "account_reset_password_from_key": ("/accounts/password/reset/key/1-nokey/", EVERYONE),
+    "account_reset_password_from_key_done": ("/accounts/password/reset/key/done/", EVERYONE),
+    "account_reset_password_done": ("/accounts/password/reset/done/", EVERYONE),
+    "mfa_index": ("/accounts/2fa/", SIGNED_IN),
+    "mfa_authenticate": ("/accounts/2fa/authenticate/", SENT_ON),
+    "mfa_reauthenticate": ("/accounts/2fa/reauthenticate/", SIGNED_IN),
+    "mfa_activate_totp": ("/accounts/2fa/totp/activate/", AGAIN),
+    "mfa_deactivate_totp": ("/accounts/2fa/totp/deactivate/", AGAIN),
+    "mfa_view_recovery_codes": ("/accounts/2fa/recovery-codes/", AGAIN),
+    "mfa_generate_recovery_codes": ("/accounts/2fa/recovery-codes/generate/", AGAIN),
+    "mfa_download_recovery_codes": ("/accounts/2fa/recovery-codes/download/", AGAIN),
+    # admin shell
+    "admin:index": ("/admin/", SIGNED_IN),
+    "admin:search": ("/admin/search/", SIGNED_IN),
+    "admin:login": ("/admin/login/", SENT_ON),
+    "admin:logout": ("/admin/logout/", ("302", "405", "405", "405", "405")),
+    "admin:password_change": ("/admin/password_change/", SIGNED_IN),
+    "admin:password_change_done": ("/admin/password_change/done/", SIGNED_IN),
+    "admin:autocomplete": ("/admin/autocomplete/", NOBODY),  # without a query
+    "admin:jsi18n": ("/admin/jsi18n/", SIGNED_IN),
+    "admin:view_on_site": ("/admin/r/{user_type}/{user}/", ("login", "404", "404", "404", "404")),
+    "admin:app_list": ("/admin/accounts/", ("login", "404", "404", "200", "200")),
+    "admin/(?P<url>.*)$": ("/admin/nothing-here/", ("login", "404", "404", "404", "404")),
+    # admin models
+    "admin:auth_user_password_change": ("/admin/accounts/user/{user}/password/", ADMINS),
+    **admin_model(
+        "accounts/user", "accounts_user", "{user}", view=ADMINS, add=ADMINS, delete=OWNER
+    ),
+    **admin_model("auth/group", "auth_group", "{group}", view=ADMINS, add=OWNER, delete=OWNER),
+    **admin_model(
+        "account/emailaddress", "account_emailaddress", "{email}",
+        view=OWNER, add=OWNER, delete=OWNER,
+    ),
+    **admin_model(
+        "mfa/authenticator", "mfa_authenticator", "{authenticator}",
+        view=OWNER, add=NOBODY, delete=OWNER,
+    ),
+    **admin_model(
+        "core/activityevent", "core_activityevent", "{activity}",
+        view=ADMINS, add=NOBODY, delete=NOBODY,
+    ),
+    **admin_model(
+        "auditlog/logentry", "auditlog_logentry", "{entry}",
+        view=ADMINS, add=NOBODY, delete=NOBODY,
+    ),
+    **admin_model(
+        "procrastinate/procrastinatejob", "procrastinate_procrastinatejob", "{job}",
+        view=ADMINS, add=NOBODY, delete=NOBODY,
+    ),
+}  # fmt: skip
+
+
+def url_keys(patterns=None, route="", namespaces=()):
+    """Every URL pattern of the site: its name, or its route when it has none."""
+    for pattern in get_resolver().url_patterns if patterns is None else patterns:
+        if isinstance(pattern, URLPattern):
+            name = pattern.name and ":".join((*namespaces, pattern.name))
+            yield name or route + str(pattern.pattern)
+        else:
+            inner = (*namespaces, pattern.namespace) if pattern.namespace else namespaces
+            yield from url_keys(pattern.url_patterns, route + str(pattern.pattern), inner)
+
+
+def missing_rows():
+    return sorted(set(url_keys()) - set(ROWS))
+
+
+def test_every_url_has_a_row_and_every_row_a_url():
+    assert missing_rows() == []
+    assert sorted(set(ROWS) - set(url_keys())) == []
+
+
+@override_settings(ROOT_URLCONF="tests.db.urls_with_an_undeclared_page")
+def test_an_undeclared_url_is_noticed():
+    assert missing_rows() == ["somewhere-new/"]
+
+
+@pytest.fixture
+def things(clean_queue, make_user):
+    """One object of each kind for the pages that need an id."""
+    target = make_user("Staff", "target@example.com")
+    enrol(target)
+    for name in ("rt", "bulk"):
+        Heartbeat.objects.create(name=name, at=timezone.now())
+    jobs.defer(tasks.heartbeat_rt, timestamp=0)
+    return {
+        "user": target.pk,
+        "user_type": ContentType.objects.get_for_model(target).pk,
+        "group": Group.objects.get(name="Staff").pk,
+        "email": EmailAddress.objects.create(user=target, email=target.email).pk,
+        "authenticator": Authenticator.objects.get(user=target, type="totp").pk,
+        "activity": ActivityEvent.objects.create(verb="test").pk,
+        "entry": LogEntry.objects.get_for_object(target).first().pk,
+        "job": ProcrastinateJob.objects.get().pk,
+    }
+
+
+def answer(response):
+    if response.status_code != 302:
+        return str(response.status_code)
+    path = urlsplit(response["Location"]).path
+    if path in ("/accounts/login/", "/admin/login/"):
+        return "login"
+    return "again" if path == "/accounts/reauthenticate/" else "302"
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_who_may_open_what(role, client, sign_in, things):
+    user = None if role == "anonymous" else sign_in(role)
+    wrong = {}
+    for key, (address, expected) in ROWS.items():
+        if user is None:
+            client.logout()
+        else:
+            client.force_login(user)  # a fresh session: no row depends on the one before
+        got = answer(client.get(address.format(**things)))
+        if got != expected[ROLES.index(role)]:
+            wrong[key] = f"expected {expected[ROLES.index(role)]}, got {got}"
+    assert wrong == {}

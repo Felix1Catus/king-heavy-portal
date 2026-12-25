@@ -1,5 +1,6 @@
 from allauth.account.decorators import secure_admin_login
 from django.contrib import admin
+from django.http import Http404
 from django.urls import include, path
 
 from apps.core import views as core
@@ -7,9 +8,17 @@ from apps.core import views as core
 # The admin's own password form is replaced by allauth's, with its limits and second code.
 admin.site.login = secure_admin_login(admin.site.login)
 
+
+def not_offered(request):
+    raise Http404
+
+
 urlpatterns = [
     path("healthz", core.healthz, name="healthz"),
     path("healthz/web", core.healthz_web, name="healthz_web"),
+    # A person's address is their sign-in name: an Admin changes it on the user screen. allauth's
+    # page for adding and swapping addresses would let anyone do it, so it is not offered.
+    path("accounts/email/", not_offered, name="account_email"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
 ]

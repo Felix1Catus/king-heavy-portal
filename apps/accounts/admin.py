@@ -87,6 +87,12 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
                 kwargs["queryset"] = Group.objects.filter(name__in=ROLE_NAMES)
         return super().formfield_for_manytomany(db_field, request=request, **kwargs)
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "email" in form.changed_data:
+            # allauth also signs in by the addresses it has stored: the old one must not stay.
+            EmailAddress.objects.filter(user=obj).exclude(email__iexact=obj.email).delete()
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         # Who may open the staff screens follows from the role.

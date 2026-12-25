@@ -4,6 +4,7 @@ import time
 from unittest import mock
 
 import pytest
+from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
 from allauth.mfa.totp.internal.auth import (
     TOTP,
     format_hotp_value,
@@ -63,9 +64,10 @@ def make_user(db):
 
 
 def enrol(user):
-    """Give `user` an authenticator app; returns its secret."""
+    """TOTP and recovery codes for `user`, as enrolling gives them. Returns the TOTP secret."""
     secret = generate_totp_secret()
     TOTP.activate(user, secret)
+    RecoveryCodes.activate(user)
     return secret
 
 

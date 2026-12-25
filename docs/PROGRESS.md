@@ -156,3 +156,19 @@ adding a user in Chromium under both CSP policies with no violation.
 **Not tested:** WebKit and real phones; a real authenticator app (codes are computed in the test); the
 per-IP login limit behind Caddy; password reset (no mail until A8). allauth's pages are unstyled.
 Chromium logs that Django's admin script uses the refused `unload` event; the test ignores that message.
+
+### A5: staff shell, activity log, failed jobs, role matrix
+| done when | proof | result |
+|---|---|---|
+| the harness fails on any URL with no declared row | `tests/db/test_roles.py::test_every_url_has_a_row_and_every_row_a_url`, `test_an_undeclared_url_is_noticed` (adds a page and sees it reported) | passed |
+| logins are logged | `tests/db/test_shell.py::test_a_login_is_recorded_once_the_second_code_is_accepted` | passed |
+| settings changes are logged | `test_a_settings_change_is_in_the_audit_log`; people: `test_changes_to_people_name_who_made_them_and_carry_no_password` | passed |
+
+**Tested:** every URL as a visitor, Staff, Manager, Admin and the owner; the header badge (test mode,
+pause, fake providers); retrying a job that a worker failed, then running it; the log, audit and job
+pages and the retry button in Chromium under the admin policy. Found by the matrix and closed: any
+signed-in person could change their own sign-in address (D-016).
+**Not tested:** the matrix sends GETs only, so each screen's own tests cover what may be posted; static
+files are not URLs and are not in it; WebKit. A settings change made on a screen gets its test with the
+screen (A6).
+

@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "allauth",
     "allauth.account",
     "allauth.mfa",
+    "auditlog",
     "procrastinate.contrib.django",
     "apps.core",
     "apps.accounts",
@@ -86,6 +87,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "auditlog.middleware.AuditlogMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
@@ -153,6 +155,18 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
 USE_I18N = True
 USE_TZ = True
+
+# Proxies of our own in front of the app, whose X-Forwarded-For entry can be trusted.
+ALLAUTH_TRUSTED_PROXY_COUNT = 0
+
+AUDITLOG_DISABLE_ON_RAW_SAVE = True  # loading data is not a change somebody made
+
+UNFOLD = {
+    "SITE_TITLE": "King Heavy portal",
+    "SITE_HEADER": "King Heavy Equipment",
+    "SITE_URL": None,  # no public site to "view"
+    "ENVIRONMENT": "apps.core.admin.environment",
+}
 
 # A worker silent this long is taken for dead, and its jobs are given to another.
 STALLED_SECONDS = 60
