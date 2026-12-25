@@ -1,5 +1,5 @@
 # Build from the repository root: docker build -t local/web:dev -f ops/web.Dockerfile .
-FROM python:3.13.18-slim-trixie
+FROM python:3.15.2-slim-trixie
 
 # pg_dump and pg_restore for the nightly dump: trixie ships 17, which cannot dump 18.
 RUN apt-get update \
