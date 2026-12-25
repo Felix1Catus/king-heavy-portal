@@ -37,6 +37,7 @@ def test_the_contracts_hold(tree):
         ("chatengine/bad.py", "from apps.accounts import models"),
         ("apps/leads/bad.py", "from apps.messaging import providers"),
         ("apps/imports/bad.py", "from apps.consent import services"),
+        ("apps/core/normalize.py", "from django.utils import timezone"),
     ],
 )
 def test_a_forbidden_import_breaks_the_build(tree, module, line):

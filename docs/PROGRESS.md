@@ -114,3 +114,13 @@ Test data only (`+1 904 555 01xx`, `@example.com`); providers stay `fake`.
 **Tested:** also the single settings row, stricter values accepted, the test list unique per channel,
 and the counter's upsert statement. `RateSlot` comes with task D6 and `Secret` with task A7.
 **Not tested:** any screen for these tables (tasks A5 to A7).
+
+### A2: phone and email normalisation
+| done when | proof | result |
+|---|---|---|
+| `9045550112.0`, extension, several numbers in a cell, `textable`, email trimming | `tests/unit/test_normalize.py` | passed |
+| no Django import | `test_it_does_not_load_django` and the import contract "core.normalize imports no Django" (`test_a_forbidden_import_breaks_the_build`) | passed |
+
+**Tested:** also full-width digits and reserved email domains. The toll-free, premium, Canadian and UK
+numbers in the `textable` table are from ranges reserved for fiction; nothing can send to them.
+**Not tested:** real Towbook cells (task A21 and errand X4).

@@ -82,6 +82,13 @@ ignored_imports = [
 ]
 unmatched_ignored_imports_alerting = "none"
 
+# The contract above ignores the chatengine -> normalize edge, so normalize needs its own.
+[[tool.importlinter.contracts]]
+name = "core.normalize imports no Django"
+type = "forbidden"
+source_modules = ["apps.core.normalize"]
+forbidden_modules = ["django"]
+
 [[tool.importlinter.contracts]]
 name = "only send, webhooks and reconcile import the providers"
 type = "protected"
