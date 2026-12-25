@@ -85,7 +85,7 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         batch = kwargs.pop("batch", None) or self.batch()
         sheet = kwargs.pop("sheet", None)  # one the request has already had read
-        step = self.step(batch)
+        step = "busy" if "kept" in kwargs else self.step(batch)
         context = super().get_context_data(batch=batch, step=step, **kwargs)
         if step in (Status.READY, Status.DONE):
             context |= self.rows_context(batch)
@@ -144,14 +144,13 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             if not services.start_commit(batch, request.user):
                 messages.error(request, BUSY)
             return here
-        if request.POST.get("action") == "reread":
-            self.reread(batch)
-            return here
         try:
+            if request.POST.get("action") == "reread":
+                self.reread(batch)
+                return here
             sheet = services.look(batch, request.POST.get("rule_column", ""))
-        except read.Busy as error:
-            messages.error(request, str(error))
-            return here
+        except read.Busy:
+            return self.held(batch)
         except (read.Unreadable, KeyError):
             return here  # the page says why
         if request.POST.get("headings") != sheet.signature:
@@ -172,6 +171,22 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             messages.error(request, BUSY)
         return here
 
+    def held(self, batch):
+        """While another file is being read: a page holding what was chosen, to send again.
+
+        It does not wait longer. Each waiting request holds one of the web server's 8 threads
+        (ops/compose.yaml), and a read can take two minutes (read.TIME_LIMIT).
+        """
+        posted = self.request.POST
+        kept = [
+            (name, value)
+            for name, values in posted.lists()
+            if name not in ("csrfmiddlewaretoken", "action")
+            for value in values
+        ]
+        context = self.get_context_data(batch=batch, kept=kept, action=posted.get("action", ""))
+        return self.render_to_response(context)
+
     def values_form(self, sheet):
         """The same page again, now listing the values of the chosen rule column."""
         posted = self.request.POST
@@ -190,9 +205,8 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         """Another sheet or heading row."""
         try:
             sheets = read.sheet_names(batch.read_file(), batch.file.name)
-        except read.Busy as error:
-            messages.error(self.request, str(error))
-            return
+        except read.Busy:
+            raise  # post() keeps what was chosen
         except read.Unreadable:
             return
         form = SheetForm(self.request.POST, sheets=sheets)

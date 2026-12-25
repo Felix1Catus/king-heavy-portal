@@ -8,6 +8,7 @@ import threading
 import time
 import zipfile
 from datetime import timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -515,6 +516,60 @@ def test_the_web_says_busy_while_another_file_is_read(upload, client, monkeypatc
     assert (batch.status, batch.error) == ("uploaded", "")
     assert batch.mapping_used == {"sheet": 0, "header_row": 4}  # nothing was changed
     assert client.get(page(batch)).context["form"]  # and now it opens
+
+
+class _Held(HTMLParser):
+    """What the page that holds a choice would send when its button is pressed."""
+
+    def __init__(self, html):
+        super().__init__(convert_charrefs=True)
+        self.data, self.form, self.kept = {}, {}, False
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.form = {}
+        elif tag == "input" and attrs.get("type") == "hidden":
+            self.form.setdefault(attrs["name"], []).append(attrs.get("value") or "")
+        elif tag == "button" and attrs.get("name") == "action" and "headings" in self.form:
+            self.data = self.form | {"action": [attrs["value"]]}
+            self.data.pop("csrfmiddlewaretoken", None)
+
+
+@pytest.mark.parametrize("action", ["preview", "values"])
+def test_what_was_chosen_is_kept_while_another_file_is_read(upload, client, monkeypatch, action):
+    batch = upload("calls.xlsx")
+    form = mapping_form(client, batch)
+    columns = offered(form) | {"Reason": "tag", "Bill To": "company"}  # not what was offered
+    data = {"action": action, "headings": form.sheet.signature}
+    data |= {f"column_{i}": columns[name] for i, name in enumerate(form.sheet.names)}
+    data |= {"rule_column": "reason", "rule_values": ["equipment rental", "tow"]}
+    monkeypatch.setattr(read, "WEB_WAIT", 0.2)
+    with read.turn():  # as another reader holds it
+        response = client.post(page(batch), data)
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "reading another file" in html
+    batch.refresh_from_db()
+    assert batch.status == "uploaded"  # nothing was done yet
+
+    held = _Held(html).data
+    sent = {name: value if isinstance(value, list) else [value] for name, value in data.items()}
+    assert held == sent  # every column, the rule and each tick, and the button that was pressed
+    response = client.post(page(batch), held)  # "Try again", now that it is free
+    if action == "preview":
+        assert response.status_code == 302
+        saved = ImportMapping.objects.get()
+        assert (saved.columns["reason"], saved.columns["bill to"]) == ("tag", "company")
+        assert saved.row_rules == {"column": "reason", "values": ["equipment rental", "tow"]}
+    else:
+        again = response.context["form"]
+        assert (again["rule_column"].value(), again["rule_values"].value()) == (
+            "reason",
+            ["equipment rental", "tow"],
+        )
+        assert offered(again)["Bill To"] == "company"
 
 
 def test_the_worker_waits_for_its_turn(upload, run_jobs):

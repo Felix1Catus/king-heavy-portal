@@ -13,6 +13,16 @@
 
   {% if step == "working" %}
     <p>A background job is working on the file. This page refreshes by itself.</p>
+  {% elif step == "busy" %}
+    <p class="mb-4">
+      The portal is reading another file just now. What you chose is kept on this page: press Try
+      again in a moment.
+    </p>
+    <form method="post">
+      {% csrf_token %}
+      {% for name, value in kept %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      {% component "unfold/components/button.html" with submit=1 name="action" value=action %}Try again{% endcomponent %}
+    </form>
   {% elif step == "map" %}
     {% include "admin/imports/mapping.html" %}
   {% elif step == "ready" %}

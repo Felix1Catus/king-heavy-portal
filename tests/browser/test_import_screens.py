@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from apps.contacts.models import Contact
 from apps.contacts.services import add_method
+from apps.imports import read
 from apps.imports.models import ImportBatch
 from tests.conftest import empty_queue, run_due_jobs
 
@@ -52,7 +53,7 @@ def upload(page, open_page, work, name):
     return ImportBatch.objects.order_by("-pk").first()
 
 
-def test_the_import_screens_work(work, page, owner_page, errors):
+def test_the_import_screens_work(work, page, owner_page, errors, monkeypatch):
     open_page, clean = owner_page
     bob = Contact.objects.create(first_name="Bob", last_name="Lee")  # the file says Robert
     add_method(bob, "phone", "9045550117")
@@ -65,7 +66,12 @@ def test_the_import_screens_work(work, page, owner_page, errors):
     page.get_by_role("button", name="Show its values").click()
     page.get_by_label("Equipment Rental (10 rows)").check()
     clean()
-    page.get_by_role("button", name="Preview").click()
+    monkeypatch.setattr(read, "WEB_WAIT", 0.2)
+    with read.turn():  # another file is being read
+        page.get_by_role("button", name="Preview").click()
+        expect(page.get_by_text("reading another file")).to_be_visible()
+    clean()
+    page.get_by_role("button", name="Try again").click()  # sends what was chosen
     expect(page.get_by_text("A background job is working on the file")).to_be_visible()
     clean()
     work()
