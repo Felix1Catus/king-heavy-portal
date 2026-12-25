@@ -40,7 +40,7 @@ SIDEBAR = {
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
     },
-    "Manager": {"Web chat": LEADS, **BOTH},
+    "Manager": {"Web chat": MONEY, **BOTH},
     "Staff": {"Web chat": LEADS, "SMS & email campaigns": ["Contacts", "Groups"]},
 }
 # The home page's links: (web chat, campaigns, setup)

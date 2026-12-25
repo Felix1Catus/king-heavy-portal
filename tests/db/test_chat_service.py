@@ -10,7 +10,7 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
-from apps.catalog.models import Equipment
+from apps.catalog.models import Equipment, ZipCode
 from apps.chat import service, tasks
 from apps.chat.models import ActionRun, ChatMessage, ChatSession
 from apps.consent import services as consent
@@ -138,6 +138,7 @@ def test_an_old_screen_changes_nothing():
 
 
 def test_a_confirmed_request_is_one_complete_lead_with_its_consent():
+    ZipCode.objects.create(zip="32205", state="FL", city="Jacksonville")  # a list without theirs
     publish_wording()
     visitor = Visitor().to_summary("sms_quote")
     assert not visitor.lead.complete
