@@ -38,6 +38,11 @@ class ErrorMail(AdminEmailHandler):
     """
 
     def emit(self, record):
+        # A health check answering "fail" is logged by Django as an error on every probe. The
+        # uptime check raises that alarm itself; a 500 from the same address is still mailed.
+        request = getattr(record, "request", None)
+        if getattr(record, "status_code", None) == 503 and request.path.startswith("/healthz"):
+            return
         try:
             asyncio.get_running_loop()
         except RuntimeError:

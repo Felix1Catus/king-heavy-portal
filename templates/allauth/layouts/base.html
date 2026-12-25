@@ -1,0 +1,31 @@
+{% load i18n %}
+{% comment %}allauth's layout, its menu cut to the pages this portal offers.{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block head_title %}{% endblock head_title %}</title>
+    {% block extra_head %}{% endblock extra_head %}
+  </head>
+  <body>
+    {% block body %}
+      {% if messages %}
+        <ul>
+          {% for message in messages %}<li>{{ message }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      <ul>
+        {% if user.is_authenticated %}
+          <li><a href="{% url 'account_change_password' %}">{% trans "Change Password" %}</a></li>
+          <li><a href="{% url 'mfa_index' %}">{% trans "Two-Factor Authentication" %}</a></li>
+          <li><a href="{% url 'account_logout' %}">{% trans "Sign Out" %}</a></li>
+        {% else %}
+          <li><a href="{% url 'account_login' %}">{% trans "Sign In" %}</a></li>
+        {% endif %}
+      </ul>
+      {% block content %}{% endblock content %}
+    {% endblock body %}
+    {% block extra_body %}{% endblock extra_body %}
+  </body>
+</html>

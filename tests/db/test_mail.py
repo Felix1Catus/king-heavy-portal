@@ -205,6 +205,16 @@ def test_a_failed_job_mails_the_admins(run_jobs, guard, postmark, monkeypatch):
     assert "RuntimeError\nboom" in report["TextBody"]
 
 
+@pytest.mark.parametrize("path", ["/healthz", "/healthz/backup"])
+def test_a_health_check_that_says_fail_mails_nobody(db, client, guard, postmark, path):
+    """Uptime checks ask every few minutes and raise the alarm themselves (platform.md 9)."""
+    save_token()
+    on_the_list()
+    guard.ADMINS = [("", LISTED)]
+    assert client.get(path).status_code == 503  # no heartbeat; BACKUP_CHECK is off
+    assert postmark.requests == []
+
+
 def test_an_unknown_address_gets_no_mail(client, db):
     assert client.post(RESET, {"email": UNLISTED}).status_code == 302
     assert mail.outbox == []

@@ -450,3 +450,39 @@ The XLSX run was stopped before its commit.
 **Not tested:** a real Towbook export (X4). A commit of 50,000 rows that updates contacts, or that runs
 while the worker is redeployed. The purge started by its schedule (the job was deferred by the test).
 Images, the shared upload folder between containers, WebKit and phones.
+
+### A22: stage a gate
+| done when | proof | result |
+|---|---|---|
+| matrix green for Admin, Manager, Staff, anonymous | `tests/db/test_roles.py`: every URL has a row (`test_every_url_has_a_row_and_every_row_a_url`), each asked as the four and the owner; a POST is refused wherever a GET is (`test_a_post_is_refused_wherever_a_get_is`) | passed, local |
+| on CI | `.github/workflows/ci.yml` | **open**: no GitHub repository yet |
+| on the server | none | **open**: no server yet (X2, X3); the real names and addresses are errand X8 |
+
+**Full run from an empty database (2026-12-25, local, `stage-a` with the server work merged in):**
+`migrate` (seeds included), `createcachetable`, `load_zips` with the sample file; `pytest -m "not
+browser"` 631 passed, none skipped; browser tests 9 passed on Chromium; `ruff`, `lint-imports` (4
+kept), `makemigrations --check`, `check`, `check --deploy` on prod settings, `shellcheck`,
+`actionlint`, the vendored hashes, `pip-audit` and `docker compose config` clean; `lintmigrations` no
+errors and 3 warnings (indexes built while `contacts` is locked, harmless while it is empty). The
+nightly dump test used the database container's `pg_dump` 18, as this machine has only 16.
+
+**Also run by hand:**
+- The app as `runserver` plus both workers, clicked through with Playwright on Chromium: the owner,
+  an Admin and a Manager enrolling an authenticator, a second sign-in with a code, adding people,
+  the test list, settings, a provider key, consent wording, an opt-out and its lift, contacts (tags,
+  group, search, filter, export, merge, Do not contact), two imports with a conflict, the activity
+  log. No page errors and no policy violations.
+- A database set up by `ops/db/init/10-app.sh` in plain `postgres:18.7-trixie` (the app's role is not
+  a superuser): all migrations ran as that role, and a `dbbackup` dump of the click-through data
+  restored into an empty database with `dbrestore` (unencrypted), with the same row counts, the
+  consent triggers and `pg_trgm`.
+
+**Found and fixed:** a health check answering "fail" would have mailed the admins on every probe
+(D-085); the sign-in pages offered "Sign Up" (closed) and "Change Email" (a 404).
+
+**Seen and left as it is:** the sign-in and password pages are allauth's, with no styling; the import
+preview names a differing field as `first_name`.
+
+**Not tested:** WebKit (CI runs it); Firefox and real phones (one phone-size look only); the container
+images (they cannot be built here); gunicorn and Caddy in front of the merged app; anything on GitHub,
+Google Cloud or with a provider; a real Towbook export (X4).

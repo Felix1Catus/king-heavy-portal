@@ -17,7 +17,10 @@ uv run python manage.py procrastinate worker --name=rt --queues=alerts,default -
 uv run python manage.py procrastinate worker --name=bulk --queues=bulk --concurrency=1
 ```
 `/healthz/web` says whether the web process reaches the database; `/healthz` also wants a heartbeat
-from both workers in the last 3 minutes.
+from both workers in the last 3 minutes, so it says `fail` for up to a minute after a start.
+
+To try the import, use the made-up spreadsheets in `tests/db/fixtures/imports/`. Uploads are kept in
+`media/` (git-ignored). With `PROVIDER_EMAIL=fake` a password reset mail goes nowhere.
 
 ## People and sign-in
 - The owner is the superuser made with `createsuperuser`. Everyone else is added by the owner or an

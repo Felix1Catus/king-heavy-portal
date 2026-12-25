@@ -116,3 +116,15 @@ def test_the_admin_has_no_password_form_of_its_own(client, make_user):
     response = client.post("/admin/login/", {"username": user.email, "password": PASSWORD})
     assert response["Location"].startswith(f"{LOGIN}?next=")
     assert not logged_in(client)
+
+
+def test_no_sign_in_page_offers_what_is_closed(client, sign_in):
+    visitor = client.get("/accounts/login/").content.decode()
+    assert "sign up" not in visitor.lower()
+    assert "/accounts/password/reset/" in visitor
+
+    sign_in("Admin")
+    page = client.get("/accounts/password/change/").content.decode()
+    assert "/accounts/email/" not in page  # it answers 404 (config/urls.py)
+    assert "/accounts/2fa/" in page
+    assert "/accounts/logout/" in page

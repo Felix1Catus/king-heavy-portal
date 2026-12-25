@@ -305,3 +305,21 @@ def test_who_may_open_what(role, client, sign_in, things):
         if got != expected[ROLES.index(role)]:
             wrong[key] = f"expected {expected[ROLES.index(role)]}, got {got}"
     assert wrong == {}
+
+
+@pytest.mark.parametrize("role", ROLES)
+def test_a_post_is_refused_wherever_a_get_is(role, client, sign_in, things):
+    """A view that asked for permission on GET alone would let the POST through."""
+    user = None if role == "anonymous" else sign_in(role)
+    wrong = {}
+    for key, (address, expected) in ROWS.items():
+        if expected[ROLES.index(role)] not in ("403", "404", "login"):
+            continue
+        if user is None:
+            client.logout()
+        else:
+            client.force_login(user)
+        got = answer(client.post(address.format(**things)))
+        if got not in ("403", "404", "405", "login"):
+            wrong[key] = got
+    assert wrong == {}
