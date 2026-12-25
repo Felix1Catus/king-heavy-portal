@@ -815,14 +815,14 @@ def test_other_headings_are_filled_from_matching_names(upload, submit, client):
 
 
 def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, client, run_jobs):
-    rows = [["Fleet", "Call", "Report"], ["Name", "Tel", "Why"], ["Ann", "904-555-0100", "Rent"]]
+    rows = [["Fleet", "Call", "Report"], ["Who", "Ring", "Why"], ["Ann", "904-555-0100", "Rent"]]
     batch = upload("odd.csv", csv_bytes(rows))
-    assert batch.mapping_used["header_row"] == 1  # wrong: only one heading is a name we know
+    assert batch.mapping_used["header_row"] == 1  # wrong: the portal knows none of these names
     client.post(page(batch), {"action": "reread", "sheet": 0, "header_row": 2})
     run_jobs()
-    assert mapping_form(client, batch).sheet.names == ["Name", "Tel", "Why"]
-    submit(batch, rule=("why", ["rent"]))
-    assert batch.rows.get().raw == {"Name": "Ann", "Tel": "904-555-0100"}
+    assert mapping_form(client, batch).sheet.names == ["Who", "Ring", "Why"]
+    submit(batch, rule=("why", ["rent"]), change={"Who": "full_name"})
+    assert batch.rows.get().raw == {"Who": "Ann", "Ring": "904-555-0100"}
 
     again = upload("odd.csv", csv_bytes(rows))
     assert again.mapping_used["header_row"] == 2

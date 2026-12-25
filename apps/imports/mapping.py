@@ -3,6 +3,7 @@
 No database here. Saved mappings go by heading name, so a reordered export reuses them.
 """
 
+import itertools
 import re
 from collections import Counter
 
@@ -34,6 +35,9 @@ _LOCKED_WORD = re.compile(
     r"|\blic\b|\bd/?l\b",
     re.IGNORECASE,
 )
+HEADER_SEARCH = 20  # the rows of a sheet that may hold its headings
+# A heading that names a phone or an email, whatever words stand around it.
+_REACH = re.compile(r"phone|e-?mail|(?<![a-z])(mobile|cell|tel|ph)(?![a-z])", re.IGNORECASE)
 MAX_VALUES = 200  # a rule column with more different values than this is not a category
 SAMPLES = 5
 _SHORT = 40  # no column name is longer
@@ -49,6 +53,8 @@ _HEADINGS = {
     "full name": "full_name",
     "customer name": "full_name",
     "contact name": "full_name",
+    "renter": "full_name",
+    "renter name": "full_name",
     "company": "company",
     "company name": "company",
     "business name": "company",
@@ -62,6 +68,7 @@ _HEADINGS = {
     "alt phone": "phone",
     "work phone": "phone",
     "home phone": "phone",
+    "contact number": "phone",
     "email": "email",
     "e mail": "email",
     "email address": "email",
@@ -84,10 +91,6 @@ def _key(heading):
     return " ".join(re.sub(r"[^a-z]+", " ", heading.casefold()).split())
 
 
-def _known_name(cell):
-    return _key(cell) in _HEADINGS or _key(cell) in _VAGUE
-
-
 def _private_name(cell):
     return len(cell) <= _SHORT and bool(_LOCKED_WORD.search(cell))
 
@@ -105,28 +108,89 @@ def _has_address(row):
     return any(normalize.phones(cell) or emails_in(cell) for cell in cells)
 
 
-def names_in(row):
-    """How many cells of a row are column names we know or never read. None in a row of data."""
-    found = sum(len(cell) <= _SHORT and (_known_name(cell) or _private_name(cell)) for cell in row)
-    return 0 if found and _has_address(row) else found
+def _usual(cell):
+    """A heading of a column the portal may read: a name it knows, or one for a phone or an email.
+    Nothing written over or under such a heading closes its column.
+    """
+    key = _key(cell)
+    return len(cell) <= _SHORT and (key in _HEADINGS or key in _VAGUE or bool(_REACH.search(cell)))
+
+
+def _heading_row(rows):
+    """Of the first 20 rows, the one that looks most like column names, or None.
+
+    It holds two column names or three cells of words, and no phone number or email address. Below
+    a person's row (a phone or an email among three or more cells; fewer is a title with the
+    office's number) it must be wider than that row: headings are not below the people.
+
+    Rows with two usual names come first, then rows with one. Among equals the widest wins, then
+    the earlier: a row of data can hold such words too ("Company", "Email"). Private names count
+    only in a row with no usual one ("Gift Card" is data).
+    """
+    ranked, people = [], 0  # the most cells filled by a person's row so far
+    for index, row in enumerate(rows[:HEADER_SEARCH]):
+        filled = sum(map(bool, row))
+        if filled <= people:
+            continue  # data: not worth the time of looking for phone numbers in it
+        if _has_address(row):
+            if filled > 2:
+                people = filled
+            continue
+        names = sum(_usual(cell) or _private_name(cell) for cell in row)
+        words = sum(any(c.isalpha() for c in cell) for cell in row)
+        if names >= 2 or words >= 3:
+            usual = sum(map(_usual, row))
+            private = 0 if usual else sum(map(_private_name, row))
+            ranked.append((min(usual, 2), private, filled, -index))
+    return -max(ranked)[-1] if ranked else None
+
+
+def guess_header(rows):
+    """The index of the row taken for the headings until somebody chooses another."""
+    return _heading_row(rows) or 0
+
+
+def _second_line(under, headings):
+    """Is the line under the headings more of them, and not the first row of data?
+
+    It holds no digit or address, and either fills every column that is headed or leaves every
+    usual one empty. A person without a phone does neither.
+    """
+    if _has_address(under) or any(c.isdigit() for cell in under for c in cell):
+        return False
+    pairs = list(zip(under, headings, strict=True))
+    return all(value for value, name in pairs if name) or not any(
+        value for value, name in pairs if _usual(name)
+    )
+
+
+def _beside(rows, header):
+    """The lines that say, with rows[header], what its columns are: those over it up to an empty
+    one, and the next filled one where that is a second line of headings.
+    """
+    over = itertools.takewhile(any, reversed(rows[:header]))
+    lines = [row for row in over if any(row[1:]) and not _has_address(row)]  # [1:]: not a title
+    under = next((row for row in rows[header + 1 :] if any(row)), None)
+    if under and _second_line(under, rows[header]):
+        lines.append(under)
+    return lines
 
 
 def locked_columns(rows, header):
     """For each column of a sheet whose headings are in rows[header]: is it never read?
 
-    By its heading. Where that is not a name we know, also by a private column name written over it
-    (headings of two lines, or a wrong row chosen) or in the line right under it.
+    By its heading. By a private name in the row the portal itself takes for the headings,
+    whichever row was chosen. And, where its heading is not a usual one, by a private name beside
+    either of those rows (see _beside): headings of two lines.
     """
-    chosen = rows[header]
-    # Lines that may hold column names: not the single cell of a title, and no row of data.
-    others = [row for row in rows[:header] if any(row[1:]) and not _has_address(row)]
-    under = next((row for row in rows[header + 1 :] if any(row)), None)
-    if under and not _has_address(under) and (any(map(_known_name, under)) or names_in(chosen) < 2):
-        others.append(under)
+    chosen, found = rows[header], _heading_row(rows)
+    own = chosen if found is None else rows[found]
+    beside = [row for index in {header, found} - {None} for row in _beside(rows, index)]
     return [
         locked(cell)
-        or (_key(cell) not in _HEADINGS and any(_private_name(row[index]) for row in others))
-        for index, cell in enumerate(chosen)
+        or _private_name(own[column])
+        or (not _usual(cell) and any(_private_name(row[column]) for row in beside))
+        for column, cell in enumerate(chosen)
     ]
 
 

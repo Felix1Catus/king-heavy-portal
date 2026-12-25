@@ -28,6 +28,7 @@ from pathlib import Path, PurePath
 from python_calamine import CalamineWorkbook
 
 from . import mapping
+from .mapping import HEADER_SEARCH, guess_header
 
 EXTENSIONS = (".csv", ".xlsx", ".xls")
 MAX_BYTES = 10 * 1024 * 1024
@@ -38,7 +39,6 @@ MAX_SHEETS = 50
 MAX_CELL = 5_000  # characters; the rest of a longer cell is dropped
 # Characters of one sheet. 50,000 rows of 30 columns of an export are 20 million.
 MAX_TEXT = 30_000_000
-HEADER_SEARCH = 20
 SAMPLE = 300  # characters of a sample shown on the mapping page
 WEB_WAIT = 5  # seconds a page waits for the reading process of another file
 _SUGGEST_FROM = 50  # cells of a column that its suggested target goes by
@@ -380,24 +380,6 @@ def _look(data, suffix, sheet, header, rule_columns):
 
 def filled_below(rows, header):
     return sum(any(row) for row in rows[header + 1 :])
-
-
-def guess_header(rows):
-    """Of the first 20 rows, the one with the most column names we know or never read, if it has two
-    or more; else the first with three or more cells of words.
-
-    Taking a title or a group line for the headings would leave the private columns below unlocked.
-    """
-    top = rows[:HEADER_SEARCH]
-    named = [(mapping.names_in(row), sum(map(bool, row)), -index) for index, row in enumerate(top)]
-    if named:
-        count, _, index = max(named)
-        if count >= 2:
-            return -index
-    for index, row in enumerate(top):
-        if sum(any(c.isalpha() for c in cell) for cell in row) >= 3:
-            return index
-    return 0
 
 
 def _letter(index):
