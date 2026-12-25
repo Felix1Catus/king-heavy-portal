@@ -12,6 +12,21 @@ ROLE_NAMES = (ADMIN, MANAGER, STAFF)
 
 _MANAGER = ["accounts.run_import", "accounts.send_campaign", "accounts.publish_flow"]
 
+
+def _model(label, *actions):
+    app_label, model = label.split(".")
+    return [f"{app_label}.{action}_{model}" for action in actions]
+
+
+# Machines and attachments are switched off rather than deleted: flows and leads name them.
+_CATALOG = [
+    *_model("catalog.equipment", "view", "add", "change"),
+    *_model("catalog.attachment", "view", "add", "change"),
+    *_model("catalog.price", "view", "add", "change", "delete"),
+    *_model("catalog.deliveryzone", "view", "add", "change", "delete"),
+    *_model("catalog.zipcode", "view", "change"),
+]
+
 PERMISSIONS = {
     ADMIN: [
         *_MANAGER,
@@ -25,6 +40,7 @@ PERMISSIONS = {
         "core.view_activityevent",
         "auditlog.view_logentry",
         "procrastinate.view_procrastinatejob",
+        *_CATALOG,
     ],
     MANAGER: _MANAGER,
     STAFF: [],

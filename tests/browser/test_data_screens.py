@@ -1,0 +1,57 @@
+"""A13 to A17: the data screens in a real browser, under the admin CSP policy."""
+
+import pytest
+from django.core.cache import cache
+from django.test import Client
+from playwright.sync_api import expect
+
+from apps.accounts.models import User
+from apps.catalog.models import Attachment, Equipment, ZipCode
+from tests.conftest import enrol
+
+pytestmark = pytest.mark.browser
+
+
+@pytest.fixture
+def owner_page(page, live_server):
+    """A browser signed in as the owner. Returns (open(path), clean())."""
+    cache.clear()
+    owner = User.objects.create_superuser("owner@example.com", "a-long-test-password")
+    enrol(owner)
+    client = Client()
+    client.force_login(owner)
+    session = client.cookies["sessionid"].value
+    page.context.add_cookies([{"name": "sessionid", "value": session, "url": live_server.url}])
+
+    def open_page(path):
+        page.goto(f"{live_server.url}/admin/{path}")
+
+    def clean():
+        assert page.evaluate("window.violations") == []
+
+    return open_page, clean
+
+
+def test_the_catalog_screens_work(page, owner_page, errors):
+    open_page, clean = owner_page
+    hammer, _ = Attachment.objects.get_or_create(code="hammer", defaults={"name": "Hammer"})
+    ZipCode.objects.create(zip="32205", state="FL", city="Jacksonville")
+
+    open_page("catalog/equipment/add/")
+    page.fill("input[name=code]", "test-machine")
+    page.fill("input[name=name]", "Test machine")
+    page.locator("input[name=attachments]").first.check()
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    assert Equipment.objects.get(code="test-machine").attachments.count() == 1
+    assert hammer
+
+    open_page("catalog/price/add/")
+    expect(page.locator("input[name=show_in_chat]")).not_to_be_checked()
+    clean()
+
+    open_page("catalog/zipcode/")
+    expect(page.get_by_role("link", name="GeoNames")).to_be_visible()
+    clean()
+    assert errors == []

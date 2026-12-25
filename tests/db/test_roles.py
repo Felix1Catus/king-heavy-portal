@@ -17,6 +17,7 @@ from django.urls import URLPattern, get_resolver
 from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
+from apps.catalog.models import DeliveryZone, Equipment, Price, ZipCode
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from tests.conftest import enrol
@@ -131,6 +132,25 @@ ROWS = {
         "procrastinate/procrastinatejob", "procrastinate_procrastinatejob", "{job}",
         view=ADMINS, add=NOBODY, delete=NOBODY,
     ),
+    # catalog
+    **admin_model(
+        "catalog/equipment", "catalog_equipment", "{equipment}",
+        view=ADMINS, add=ADMINS, delete=OWNER,
+    ),
+    **admin_model(
+        "catalog/attachment", "catalog_attachment", "{attachment}",
+        view=ADMINS, add=ADMINS, delete=OWNER,
+    ),
+    **admin_model(
+        "catalog/price", "catalog_price", "{price}", view=ADMINS, add=ADMINS, delete=ADMINS
+    ),
+    **admin_model(
+        "catalog/deliveryzone", "catalog_deliveryzone", "{zone}",
+        view=ADMINS, add=ADMINS, delete=ADMINS,
+    ),
+    **admin_model(
+        "catalog/zipcode", "catalog_zipcode", "{zip}", view=ADMINS, add=OWNER, delete=OWNER
+    ),
 }  # fmt: skip
 
 
@@ -169,7 +189,13 @@ def things(clean_queue, make_user):
     for name in ("rt", "bulk"):
         Heartbeat.objects.create(name=name, at=timezone.now())
     jobs.defer(tasks.heartbeat_rt, timestamp=0)
+    machine = Equipment.objects.get(code="317g")
     return {
+        "equipment": machine.pk,
+        "attachment": machine.attachments.first().pk,
+        "price": Price.objects.create(equipment=machine, unit="day", amount=1).pk,
+        "zone": DeliveryZone.objects.create(name="Near").pk,
+        "zip": ZipCode.objects.create(zip="32205", state="FL", city="Jacksonville").pk,
         "user": target.pk,
         "user_type": ContentType.objects.get_for_model(target).pk,
         "group": Group.objects.get(name="Staff").pk,

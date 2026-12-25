@@ -200,3 +200,18 @@ an error report from a failing key form shows no value; the pages in Chromium un
 **Not tested:** real provider keys (none exist here) and whether a saved key works with its provider
 (tasks X2, B14); rotation on a server; WebKit.
 
+
+### A13: catalog and ZIP list
+| done when | proof | result |
+|---|---|---|
+| seed: 317G and 325G take four, 35P hammer and bucket | `tests/db/test_catalog.py::test_the_seed_says_what_each_machine_takes` | passed |
+| no price is shown by default | `test_no_price_is_shown_by_default`, `test_the_add_forms_start_unticked` | passed |
+
+**Tested:** a price is for exactly one thing and one period; `load_zips` keeps Florida and Georgia,
+updates names on a second load, keeps delivery zones and changes nothing on a wrong file (with a small
+made-up file); the GeoNames credit is on the ZIP codes screen; only Admins and the owner reach the
+screens; a change to what a machine takes is in the audit log; the screens in Chromium under the admin
+policy.
+**Not tested:** the real GeoNames file (geonames.org is blocked on the build machine), so its column
+layout is from its documentation; WebKit. The seeded unit counts and kinds are for the owner to check
+(task E4).

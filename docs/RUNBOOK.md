@@ -76,3 +76,9 @@ docker compose run --rm web python manage.py createsuperuser
 
 ## Deploy, rollback, restore drill
 Not built yet: tasks A10 (deploy and rollback), A11 (backups) and A12 (rebuild drill).
+
+## ZIP codes
+The chat and the delivery zones use the Florida and Georgia ZIP codes of GeoNames (CC BY 4.0).
+Download `https://download.geonames.org/export/zip/US.zip`, unzip it, then
+`manage.py load_zips US.txt` (on the server: copy `US.txt` into the `web` container first). Loading a
+newer file again updates town names and keeps each ZIP's delivery zone.

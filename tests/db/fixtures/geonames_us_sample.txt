@@ -1,0 +1,5 @@
+US	32205	Jacksonville	Florida	FL	Duval	031			30.31	-81.72	4
+US	31558	Saint Marys	Georgia	GA	Camden	039			30.73	-81.55	4
+US	32003	Fleming Island	Florida	FL	Clay	019			30.09	-81.71	4
+US	32003	Orange Park	Florida	FL	Clay	019			30.09	-81.71	4
+US	10001	New York	New York	NY	New York	061			40.75	-73.99	4

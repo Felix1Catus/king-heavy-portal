@@ -7,6 +7,10 @@
 - Keep the `LICENSE.*` file beside each vendored browser file (Vue MIT, Vue Flow MIT, htmx 0BSD);
   versions and hashes are in `VENDORED.md`. Copied BSD or MIT code keeps its header.
 
+## Data
+- ZIP codes: the GeoNames postal file (https://www.geonames.org/), licensed CC BY 4.0. The file is not
+  in the repository; `manage.py load_zips` loads it, and the ZIP codes screen shows the credit.
+
 ## Python packages (runtime and development)
 Made with `uv run pip-licenses --from=mixed --format=markdown --output-file=THIRD_PARTY.md`; the names
 of a few licences whose full text it printed are shortened by hand, and this heading was added.
