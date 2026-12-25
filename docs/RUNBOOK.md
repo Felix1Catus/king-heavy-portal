@@ -27,7 +27,24 @@ from both workers in the last 3 minutes.
 - Lost phone: the owner deletes that person's entry under Authenticators. If the owner has lost both
   the phone and the codes, on the server:
   `manage.py shell -c "from allauth.mfa.models import Authenticator as A; A.objects.filter(user__email='owner@example.com').delete()"`
-- Forgotten password, until mail works (task A8): `manage.py changepassword someone@example.com`.
+- Forgotten password: "Forgot your password?" on the sign-in page, once mail is live (below). Until
+  then, on the server: `manage.py changepassword someone@example.com`.
+
+## Mail
+Password reset, error mail and notes to the owner are Django mail. All of it passes the test list:
+while test mode is on, only listed addresses receive anything, team members included. With
+`PROVIDER_EMAIL=fake` nothing leaves at all. Alerts and campaigns are not sent this way.
+
+To turn live mail on (needs the Postmark account and DNS access, errands X2 and X3):
+1. In Postmark add the sending domain and publish the DKIM TXT record and the Return-Path CNAME it
+   shows. The Return-Path record is what makes SPF pass for the domain.
+2. In the portal save the server token under Provider keys, and set "alerts sender email" under
+   Settings to an address of that domain.
+3. Put the team's addresses on the test list, those in `ADMIN_EMAILS` included.
+4. In `app.env` set `PROVIDER_EMAIL=live` and `ADMIN_EMAILS=`, then restart `web`, `worker` and
+   `worker-bulk`.
+5. Ask for a password reset for a listed person and check in the received message's headers that
+   `spf=pass` and `dkim=pass`.
 
 ## Provider keys
 Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key

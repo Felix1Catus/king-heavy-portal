@@ -51,10 +51,7 @@ def environment(request):
 
 
 def tell_owner(subject, message):
-    """Mail the owner once the change is saved. Mail trouble does not undo the change.
-
-    Nothing is delivered before task A8 adds a mail backend.
-    """
+    """Mail the owner once the change is saved. Mail trouble does not undo the change."""
     owners = list(
         User.objects.filter(is_superuser=True, is_active=True).values_list("email", flat=True)
     )

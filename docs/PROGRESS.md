@@ -200,3 +200,18 @@ an error report from a failing key form shows no value; the pages in Chromium un
 **Not tested:** real provider keys (none exist here) and whether a saved key works with its provider
 (tasks X2, B14); rotation on a server; WebKit.
 
+### A8: Django mail behind the test list
+| done when | proof | result |
+|---|---|---|
+| test mode drops reset mail to an unlisted address | `tests/db/test_mail.py::test_test_mode_drops_reset_mail_to_an_unlisted_address` (the switch and `FORCE_TEST_MODE`) | passed |
+| fake mode never opens a socket | `test_the_fake_provider_never_opens_a_socket` (every Python socket blocked, with a live-provider control) | passed |
+| a forced 500 on a key form mails no POST value | `test_a_forced_500_on_a_key_form_mails_no_posted_value` (the request anymail would post to Postmark) | passed |
+| SPF and DKIM pass on one live mail | none | **open**: needs the Postmark account (X2) and DNS (X3); steps in the RUNBOOK |
+
+**Tested:** only listed recipients are kept, also with a listed address as the display name, two
+addresses in one string and anymail's `esp_extra`; with test mode off the sender from Settings; no
+token and a Postmark error raise without an address or key; a job failed in an in-process worker
+mails the admins; an unknown address gets no reset mail.
+**Not tested:** any call to Postmark (the HTTP request is replaced in every test); delivery, SPF,
+DKIM; error mail from a worker in its own container.
+

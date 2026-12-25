@@ -290,6 +290,11 @@ class TestAddress(models.Model):
     def __str__(self):
         return f"{self.channel} {self.address}"
 
+    @classmethod
+    def has(cls, channel, address):
+        """Is this address, already normalised, on the list? (backend.md section 3)"""
+        return cls.objects.filter(channel=channel, address=address).exists()
+
     def clean(self):
         """Store the address as the send gate will compare it."""
         if self.channel == Channel.SMS:
