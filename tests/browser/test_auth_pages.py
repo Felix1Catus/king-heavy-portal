@@ -101,7 +101,16 @@ def test_setting_up_the_app_can_be_skipped(page, live_server, errors, screen):
     toggle = page.locator(".material-symbols-outlined:visible", has_text="left_panel_open")
     toggle.click()
     expect(page.get_by_role("button", name="Menu")).to_contain_text("left_panel_close")
-    page.locator("#nav-sidebar").get_by_text("owner@example.com").first.click()
+    account = page.locator("#nav-sidebar").get_by_text("owner@example.com").first
+    # Say what hides it, if something does: size and style of the name and each box around it.
+    boxes = """node => { const out = []; for (; node && node !== document.body; node = node.parentElement) {
+        const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+        out.push([node.tagName, node.id || node.className.toString().slice(0, 60), Math.round(box.x),
+          Math.round(box.y), Math.round(box.width), Math.round(box.height), style.display,
+          style.visibility]); } return [document.fonts.status, out]; }"""
+    page.wait_for_timeout(1000)
+    assert account.is_visible(), account.evaluate(boxes)
+    account.click()
     page.get_by_role("link", name="Two-factor authentication").click()
     expect(page).to_have_url(f"{live_server.url}/accounts/2fa/")
     assert errors == []
