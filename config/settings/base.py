@@ -148,6 +148,9 @@ CACHES = {
     }
 }
 
+# Error reports show no posted value.
+DEFAULT_EXCEPTION_REPORTER_FILTER = "apps.core.reporting.MaskPost"
+
 # No mail leaves before task A8 puts the test list in front of it.
 EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 

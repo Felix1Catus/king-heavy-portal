@@ -18,7 +18,7 @@ from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.core import jobs, tasks
-from apps.core.models import ActivityEvent, Heartbeat
+from apps.core.models import ActivityEvent, Heartbeat, SiteSettings, TestAddress
 from tests.conftest import enrol
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
@@ -33,6 +33,7 @@ OWNER = ("login", "403", "403", "403", "200")
 NOBODY = ("login", "403", "403", "403", "403")
 AGAIN = ("login", "again", "again", "again", "again")
 SENT_ON = ("login", "302", "302", "302", "302")
+ADMINS_SENT_ON = ("login", "403", "403", "302", "302")
 
 
 def admin_model(path, app_model, obj, *, view, add, delete):
@@ -91,6 +92,18 @@ ROWS = {
     "admin:view_on_site": ("/admin/r/{user_type}/{user}/", ("login", "404", "404", "404", "404")),
     "admin:app_list": ("/admin/accounts/", ("login", "404", "404", "200", "200")),
     "admin/(?P<url>.*)$": ("/admin/nothing-here/", ("login", "404", "404", "404", "404")),
+    # settings and the test list
+    "admin:core_sitesettings_changelist": ("/admin/core/sitesettings/", ADMINS_SENT_ON),
+    "admin:core_sitesettings_add": ("/admin/core/sitesettings/add/", NOBODY),
+    "admin:core_sitesettings_history": ("/admin/core/sitesettings/1/history/", ADMINS),
+    "admin:core_sitesettings_delete": ("/admin/core/sitesettings/1/delete/", NOBODY),
+    "admin:core_sitesettings_change": ("/admin/core/sitesettings/1/change/", ADMINS),
+    "admin/core/sitesettings/<path:object_id>/": ("/admin/core/sitesettings/1/", SENT_ON),
+    "admin:core_sitesettings_test_mode": ("/admin/core/sitesettings/test-mode/", OWNER),
+    **admin_model(
+        "core/testaddress", "core_testaddress", "{entry_listed}",
+        view=ADMINS, add=OWNER, delete=ADMINS,
+    ),
     # admin models
     "admin:auth_user_password_change": ("/admin/accounts/user/{user}/password/", ADMINS),
     **admin_model(
@@ -150,6 +163,8 @@ def things(clean_queue, make_user):
     """One object of each kind for the pages that need an id."""
     target = make_user("Staff", "target@example.com")
     enrol(target)
+    SiteSettings.load()
+    listed = TestAddress.objects.create(channel="sms", address="+19045550100")
     for name in ("rt", "bulk"):
         Heartbeat.objects.create(name=name, at=timezone.now())
     jobs.defer(tasks.heartbeat_rt, timestamp=0)
@@ -162,6 +177,7 @@ def things(clean_queue, make_user):
         "activity": ActivityEvent.objects.create(verb="test").pk,
         "entry": LogEntry.objects.get_for_object(target).first().pk,
         "job": ProcrastinateJob.objects.get().pk,
+        "entry_listed": listed.pk,
     }
 
 

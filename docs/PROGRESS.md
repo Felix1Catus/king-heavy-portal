@@ -172,3 +172,19 @@ signed-in person could change their own sign-in address (D-016).
 files are not URLs and are not in it; WebKit. A settings change made on a screen gets its test with the
 screen (A6).
 
+### A6: settings screens and test-list guard
+| done when | proof | result |
+|---|---|---|
+| an Admin cannot add a `TestAddress` or turn test mode off | `tests/db/test_settings_screens.py::test_only_the_owner_adds_or_changes_the_test_list` (also Manager, Staff), `test_an_admin_cannot_turn_test_mode_off` | passed |
+| the main number must be textable and differ from the senders | `test_the_main_number_must_be_able_to_get_texts`, `test_the_main_number_cannot_be_a_sending_number` | passed |
+
+**Tested:** numbers and emails stored normalised; the test-list rule for the main number, with the
+database switch or `FORCE_TEST_MODE`; a new main number clears "tested at"; looser marketing limits
+show as errors; settings changes are logged with who made them; password and code are asked for the
+switch and the test list, wrong ones change nothing, tries are limited; removals are logged; an error
+report from a failing form shows no posted value; the three pages in Chromium with no CSP violation.
+**Not tested:** the mail to the owner is only seen in the tests' memory outbox: **nothing is delivered
+until A8** adds a mail backend. WebKit. `frame_ancestors` and the reply domain are stored as typed (the
+chat and mail tasks check them when they use them). A settings page left open writes back what it
+showed: if a later task pauses sending by itself, saving an old page could unpause it.
+

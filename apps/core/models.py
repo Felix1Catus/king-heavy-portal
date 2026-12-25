@@ -2,12 +2,16 @@
 
 from datetime import time
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import F, Q
+
+from . import normalize
 
 
 class Channel(models.TextChoices):
@@ -118,9 +122,61 @@ class SiteSettings(models.Model):
     def __str__(self):
         return "Settings"
 
+    def save(self, *args, **kwargs):
+        # A test text proves one number: a new one has not been tried.
+        if self.alert_main_number_tested_at and (
+            SiteSettings.objects.filter(pk=self.pk)
+            .exclude(alert_main_number=self.alert_main_number)
+            .exists()
+        ):
+            self.alert_main_number_tested_at = None
+            if (fields := kwargs.get("update_fields")) is not None:
+                kwargs["update_fields"] = {*fields, "alert_main_number_tested_at"}
+        super().save(*args, **kwargs)
+
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+    def clean(self):
+        """Normalise numbers and addresses. The main number must be one that can get texts."""
+        errors = {}
+        for name in ("office_phone", "sms_from_alerts", "sms_from_marketing", "alert_main_number"):
+            typed = getattr(self, name)
+            if not typed:
+                continue
+            number = normalize.phone(typed)
+            if number is None or number.extension:
+                errors[name] = "Enter a phone number, without an extension."
+            else:
+                setattr(self, name, number.e164)
+        main = self.alert_main_number
+        if main and "alert_main_number" not in errors:
+            if not normalize.textable(main):
+                errors["alert_main_number"] = "Enter a US number that can get texts."
+            elif (self.test_mode or settings.FORCE_TEST_MODE) and not (
+                TestAddress.objects.filter(channel=Channel.SMS, address=main).exists()
+            ):
+                errors["alert_main_number"] = (
+                    "While test mode is on, this number must be on the test list."
+                )
+        for name in ("email_from_alerts", "email_from_marketing"):
+            if typed := getattr(self, name):
+                if address := normalize.email(typed):
+                    setattr(self, name, address)
+                else:
+                    errors[name] = "Not an email address."
+        extra = [normalize.email(typed) for typed in self.alert_extra_emails or []]
+        if None in extra:
+            errors["alert_extra_emails"] = "One of these is not an email address."
+        else:
+            self.alert_extra_emails = list(dict.fromkeys(extra))
+        try:
+            ZoneInfo(self.business_tz)
+        except (KeyError, ValueError):
+            errors["business_tz"] = "Not a time zone name, such as America/New_York."
+        if errors:
+            raise ValidationError(errors)
 
 
 class ActivityEvent(models.Model):
@@ -196,3 +252,16 @@ class TestAddress(models.Model):
 
     def __str__(self):
         return f"{self.channel} {self.address}"
+
+    def clean(self):
+        """Store the address as the send gate will compare it."""
+        if self.channel == Channel.SMS:
+            number = normalize.phone(self.address)
+            if number is None or number.extension or not normalize.textable(number.e164):
+                raise ValidationError({"address": "Enter a US number that can get texts."})
+            self.address = number.e164
+        elif self.channel == Channel.EMAIL:
+            address = normalize.email(self.address)
+            if address is None:
+                raise ValidationError({"address": "Enter an email address."})
+            self.address = address

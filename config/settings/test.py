@@ -10,3 +10,5 @@ FORCE_TEST_MODE = False  # tests exercise the database switch
 INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]
 # Fast hashing: many tests make users. Production keeps Django's default.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
+# A code computed just before a 30 second boundary still passes just after it.
+MFA_TOTP_TOLERANCE = 1

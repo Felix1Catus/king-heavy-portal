@@ -1,0 +1,16 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  {% if forced %}
+    <p class="mb-4">This server forces test mode, so only the test list is sent to whatever is saved here.</p>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+    {% for field in form %}
+      {% include "unfold/helpers/field.html" with field=field %}
+    {% endfor %}
+    {% component "unfold/components/button.html" with submit=1 %}Save{% endcomponent %}
+  </form>
+{% endblock %}
