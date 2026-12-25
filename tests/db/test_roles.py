@@ -236,6 +236,7 @@ ROWS = {
     "admin:leads_lead_mark": (  # a POST only
         "/admin/leads/lead/{lead}/mark/", ("login", "405", "405", "405", "405"),
     ),
+    "admin:imports_importbatch_towbook": ("/admin/imports/importbatch/towbook/", MANAGERS),
 }  # fmt: skip
 
 

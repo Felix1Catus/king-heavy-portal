@@ -13,6 +13,7 @@ Stages 0 and a are built, on test data only.
 | 6 | If marketing text registration is late or refused, may the project finish with texts shown only on the fake provider? | no; launch checks wait for it | tasks.md, Owner to confirm 5 |
 | 7 | Staff see contacts and press Do not contact; only Managers and Admins change, merge, import and export. Right? | as built | D-029, D-030, D-036, D-041 |
 | 8 | Unit counts in the catalog are 317G 4, 325G 3, 35P 1 (the website's feed, which counts one unit kept out of use). Right? | as seeded; used by nothing yet | D-024 |
+| 9 | Will Towbook permit the portal to read your calls, in writing, or give you an API token? | the Towbook sign-in stays in practice mode (`PROVIDER_TOWBOOK=fake`); upload a file | D-132 |
 
 | 9 | While test mode is on, may staff alerts go to every active user without the test list? | no; the home page names who is left out | spec tasks.md B21 |
 | 10 | May the chat ask for name and phone right after the machine? Today the phone is the ninth question, and a visitor who leaves before it leaves no lead. | the brief's order | chatengine/default_flow.json |
@@ -22,6 +23,18 @@ Stages 0 and a are built, on test data only.
 Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
 
 Before the chat goes on the website: `RUNBOOK.md`, "Put the website chat in front of visitors".
+
+## The Towbook sign-in import, not yet seen against Towbook
+
+- No live sign-in or read has been tried. The sign-in form and the fields of a call were looked at
+  once, names only, on 25 December. A captcha, a second code, or an address limit on your Towbook
+  plan would stop it; upload a file then.
+- In the 40 calls looked at, every contact had a phone and none had an email or an address. Expect a
+  phone list.
+- Towbook's answers are read as they were that day. If they change, the page says so and nothing is
+  imported.
+- Whether Towbook locks an account after wrong passwords, and after how many, is not known. The
+  portal's own limit (D-134) is a guess on the careful side.
 
 ## What the import's heading and lock rules still get wrong
 

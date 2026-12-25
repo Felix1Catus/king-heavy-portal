@@ -52,6 +52,10 @@ PUBLIC_BASE_URL = env("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
 # Safety switches. Both providers default to fake; test mode is forced unless "0".
 PROVIDER_SMS = provider("PROVIDER_SMS")
 PROVIDER_EMAIL = provider("PROVIDER_EMAIL")
+# "live" lets the Towbook import sign in to app.towbook.com; "fake" answers with made-up people.
+PROVIDER_TOWBOOK = provider("PROVIDER_TOWBOOK")
+# Tries at signing in to Towbook, counted per person and per Towbook username.
+ACCOUNT_RATE_LIMITS = {"towbook_sign_in": "5/15m/key,20/d/key"}
 FORCE_TEST_MODE = env("FORCE_TEST_MODE", "1") != "0"
 FAKE_DELIVERS = env("FAKE_DELIVERS") == "1"
 # Offers by email stay blocked until the footer and unsubscribe exist (task D7).
