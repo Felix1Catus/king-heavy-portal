@@ -185,16 +185,19 @@ def _beside(rows, header):
 def locked_columns(rows, header):
     """For each column of a sheet whose headings are in rows[header]: is it never read?
 
-    By its heading. By a private name in the row the portal itself takes for the headings,
-    whichever row was chosen. And, where its heading is not a usual one, by a private name beside
-    either of those rows (see _beside): headings of two lines.
+    By its heading. By a private name in the row the portal itself takes for the headings. And,
+    where its heading is not a usual one, by a private name beside the heading (see _beside):
+    headings of two lines. What is closed under the portal's own row stays closed whichever row
+    was chosen, also when the chosen cell is a usual one ("Phone:" of a letterhead).
     """
     chosen, found = rows[header], _heading_row(rows)
-    own = chosen if found is None else rows[found]
-    beside = [row for index in {header, found} - {None} for row in _beside(rows, index)]
+    guessed = header if found is None else found
+    own, its_lines = rows[guessed], _beside(rows, guessed)
+    beside = its_lines + _beside(rows, header)
     return [
         locked(cell)
         or _private_name(own[column])
+        or (not _usual(own[column]) and any(_private_name(row[column]) for row in its_lines))
         or (not _usual(cell) and any(_private_name(row[column]) for row in beside))
         for column, cell in enumerate(chosen)
     ]

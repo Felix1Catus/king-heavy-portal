@@ -294,6 +294,15 @@ Bo Park~(904) 555-0100
                       office="Phone:~(904) 555-0100~Email:~office@example.com")),
     ("letterhead under a wordy title", ALL, 4, ["DOB"],
      under_letterhead("Customer Name~Phone~DOB", ["Call Report", "From May", "To June"])),
+    # Choosing the letterhead by hand must not open what is closed under the real headings.
+    ("letterhead of usual words over two lines", ALL, 4, ["Number", "Date"], [
+        ["Phone:", "(904) 555-0100", "Email:", "office@example.com"],
+        [],
+        ["Driver License", "", "Date of Birth", ""],
+        ["Number", "Name", "Date", "Phone"],
+        ["B1-555", "Ann Lee", "1980-02-03", "(904) 555-0111"],
+        ["B1-556", "Bo Park", "1980-02-04", "(904) 555-0112"],
+    ]),
     # A heading row the portal knows no name of, under two titles: still the headings, not a title.
     ("unknown headings under titles", COMMA, 3, ["Driver Lic", "DOB"], lines("""
 Call Report~From January~To February~For~Page
@@ -388,6 +397,8 @@ TITLES = [
     ["Payment:", "Credit Card"],
     ["Moving & Recovery", "Serving Jacksonville"],
     ["King Heavy Towing", "(904) 555-0100"],
+    ["King Heavy Equipment", "123 Main St", "(904) 555-0100"],
+    ["Phone:", "(904) 555-0100", "Email:", "office@example.com"],
 ]
 
 
