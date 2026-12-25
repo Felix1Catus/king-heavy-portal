@@ -11,6 +11,7 @@ from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.accounts.models import User
 from apps.core import csp, jobs, tasks
+from tests.conftest import empty_queue
 
 pytestmark = pytest.mark.browser
 
@@ -65,7 +66,8 @@ def test_admin_pages_work_under_their_policy(page, live_server, errors):
     assert (added.mobile, added.is_staff) == ("+19045550100", True)
     assert [group.name for group in added.groups.all()] == ["Staff"]
 
-    # Queue tables are not emptied between browser runs, so this test's job is picked out by id.
+    # A flush does not empty the queue, and CI runs this once per browser.
+    empty_queue()
     job = ProcrastinateJob.objects.get(pk=jobs.defer(tasks.heartbeat_rt, timestamp=0))
     with connection.cursor() as cursor:
         cursor.execute("UPDATE procrastinate_jobs SET status = 'failed' WHERE id = %s", [job.pk])
