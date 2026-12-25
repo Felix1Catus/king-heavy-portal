@@ -34,6 +34,8 @@ jobs:
         run: |
           echo "DJANGO_SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
           echo "FIELD_ENCRYPTION_KEYS=$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" >> "$GITHUB_ENV"
+      - name: Vendored files match VENDORED.md
+        run: grep -E '^[0-9a-f]{64}  ' VENDORED.md | sha256sum --check --strict
       - name: Format, lint, import contracts
         run: uv sync --locked && uv run ruff format --check . && uv run ruff check . && uv run lint-imports
       - name: Migrations

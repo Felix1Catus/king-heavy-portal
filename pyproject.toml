@@ -53,6 +53,8 @@ markers = [
     "browser: drives a real browser (run on its own, with DJANGO_ALLOW_ASYNC_UNSAFE=true)",
     "failure: kills workers or injects faults",
 ]
+# WhiteNoise warns that collectstatic has not run; tests do not need it to.
+filterwarnings = ["ignore:No directory at:UserWarning"]
 
 [tool.ruff]
 line-length = 100

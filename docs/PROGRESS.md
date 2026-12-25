@@ -65,3 +65,15 @@ trixie Python image.
 **Not tested:** both `apt-get` steps (so `postgresql-client-18`, `gnupg` and the Barman compile); the GPG
 key import with a key file; the `gcplogs` driver; anything on GitHub or a server.
 **Role matrix (task A5):** `/healthz/web` needs its row (everyone).
+
+### S5: vendored browser files with hashes
+| done when | proof | result |
+|---|---|---|
+| CI `sha256sum -c` | `ci.yml` step "Vendored files match VENDORED.md"; `tests/unit/test_vendored.py::test_every_vendored_file_is_listed_with_its_hash` | command and test passed, local; the CI step has not run |
+| no CDN URL in any template | `test_no_template_loads_from_another_host` | passed |
+
+**Tested:** the npm tarballs matched the registry's SHA-512 integrity values; the six editor files are
+byte for byte the ones the flow editor prototype used; `collectstatic` with prod settings (manifest
+storage) processes them.
+**Not tested:** htmx in a browser (task B with the chat). Note for that task: `htmx.min.js` contains
+`eval` paths, which the chat must switch off (`allowEval: false`, chat.md section 5).
