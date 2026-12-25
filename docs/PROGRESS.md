@@ -606,3 +606,29 @@ guess and 3 a wrong delimiter.
 **Not tested:** WebKit (CI runs it); the images and the compose stack; the new page under gunicorn; a
 real Towbook or rental export (X4), so the guess and lock rules are still untried on real headings;
 `check --deploy` and `pip-audit`.
+
+## Review fixes, fourth round (a check of the third round)
+Both findings held. Each was reproduced first, then covered by sheets that failed before the fix.
+A third fault of the same kind came out of the wider generator and was fixed too (D-098 to D-100).
+
+| finding | what it did before | proof, in `tests/unit/test_import_sheets.py` |
+|---|---|---|
+| a name or phone heading also wrapped onto the second line | licence and birth date columns open | `test_a_sheet`: the five "two lines" sheets for names, phones and types; `test_a_generated_sheet` now wraps those headings |
+| a letterhead of three or more cells with a phone, over a list no wider | the letterhead taken for the headings; card and birth date columns could be shown | `test_a_sheet`: the five "letterhead" sheets as wide as the list or wider |
+| (found here) a letterhead holding "Phone:" or "Email:" chosen by hand | a column closed by the second heading line opened | `test_a_sheet`: "letterhead of usual words over two lines"; the generator now writes letterheads of three and four cells |
+
+**Full run after these fixes (2026-12-25, local):** unit 628, database 531 and failure 4 in one run of
+1163, none skipped; browser 12 passed on Chromium. `ruff`, `lint-imports` (4 kept) and
+`makemigrations --check` clean.
+
+**Also tried, with scripts that are not in the repository:**
+- Seven of the reported sheets as CSV and .xlsx through upload, worker, mapping page and import, also
+  with another heading row chosen: no licence, card or birth date value shown or stored. All 14 cases
+  failed on the code before.
+- 8,000 sheets from the checker's generator, old code against new: no column that was closed is open,
+  at any row; wrong heading rows 10 to 1; sheets with a private column open 353 to 343. Of the 343,
+  339 are "Social" over "Security #" and 4 the word in column A (`OPEN.md`). Some columns that are not
+  private are newly closed, only when a row other than the guessed or the true one is chosen.
+
+**Not tested:** WebKit (CI runs it); the images and the compose stack; a real Towbook or rental export
+(X4); `check --deploy` and `pip-audit` (no setting or dependency changed).

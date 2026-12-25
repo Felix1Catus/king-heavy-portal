@@ -17,6 +17,21 @@ Stages 0 and a are built, on test data only.
 
 Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
 
+## What the import's heading and lock rules still get wrong
+
+Found and tried with made-up sheets; no real export has been seen (X4). The person importing sees
+which row was taken for the headings and samples of every open column, and should check both. Say if
+any of these matters for a real export.
+
+| sheet | what happens | why it stays |
+|---|---|---|
+| "Social" written over "Security #" | the column is open | neither word is private alone; reading two lines as one heading is not built |
+| the upper heading line holds a word only in column A ("License" over "State", "Card" over "Number") | the column under it is open | it looks like a title ("Licensed to:"), and closing by titles shut phone and name columns (D-094) |
+| the second heading line holds a digit ("Birth (MM/DD/Y4)") | that line closes no column | a digit is what tells data from headings |
+| the second line has, under a column the portal reads, a word not listed in D-098 ("Renter" over "Tel.") | that line closes no column | accepting any word would take a person's row for headings |
+| no heading row at all, or headings naming nothing the portal knows | a later row, such as a walk-in, can be taken for the headings, and the rows above it are not imported | the price of D-099: skipping every narrower row also skipped the real headings under a letterhead |
+| the first person has no phone, the name column has a heading the portal does not know ("Account Name"), and a phone or email column says "No", "Phone" or "E-mail" | that row is read as a second heading line, and a column where it says "Gift Card" or "Plate Compactor" is closed | the price of D-098 |
+
 ## Needed from outside before stage a can close (errands of `tasks.md`)
 
 | id | what | what waits for it |
