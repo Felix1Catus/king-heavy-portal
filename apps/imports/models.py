@@ -81,6 +81,27 @@ class ImportBatch(models.Model):
             return file.read()
 
 
+class TowbookPull(models.Model):
+    """One read of calls straight from Towbook, which becomes its batch's file.
+
+    It holds the signed-in session, encrypted, only until the read has used it. The username and
+    password are never stored.
+    """
+
+    batch = models.OneToOneField(ImportBatch, on_delete=models.CASCADE, related_name="towbook")
+    date_from = models.DateField("calls from")
+    date_to = models.DateField("calls to")
+    rentals_only = models.BooleanField(default=True)
+    session = models.BinaryField(blank=True, default=b"")
+    summary = models.JSONField(default=dict, blank=True)  # counts only, never a person
+
+    class Meta:
+        verbose_name = "Towbook read"
+
+    def __str__(self):
+        return f"Towbook calls {self.date_from} to {self.date_to}"
+
+
 class ImportRow(models.Model):
     batch = models.ForeignKey(ImportBatch, on_delete=models.CASCADE, related_name="rows")
     row_number = models.PositiveIntegerField()  # as the spreadsheet counts, from 1

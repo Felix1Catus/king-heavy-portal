@@ -101,6 +101,9 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         context["sheet"] = sheet
         if "form" not in context:
             columns, rules = services.saved_mapping(sheet)
+            read_from_towbook = getattr(batch, "towbook", None)
+            if not rules and read_from_towbook and read_from_towbook.rentals_only:
+                rules = {"all": True}  # only rental calls were kept, as asked at sign-in
             context["form"] = MappingForm(sheet=sheet, initial=self.initial(columns, rules))
         return context
 

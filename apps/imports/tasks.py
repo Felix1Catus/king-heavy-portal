@@ -6,6 +6,7 @@ from apps.accounts.models import User
 
 from . import commit, preview, read, services
 from .models import ImportBatch
+from .towbook import pull
 
 # rescue_stalled gives a dead worker's job to another: a file that keeps killing workers must stop.
 MAX_ATTEMPTS = 3
@@ -37,6 +38,18 @@ def read_upload(context, batch_id):
         _run(context, batch, services.read_upload)
 
 
+# One read from Towbook at a time, which also leaves the other worker threads free.
+@app.task(name="imports.pull_towbook", lock="towbook", pass_context=True)
+def pull_towbook(context, batch_id):
+    batch = ImportBatch.objects.filter(pk=batch_id, status=ImportBatch.Status.UPLOADED).first()
+    if not batch:
+        pull.forget(batch_id)
+        return
+    if context.job.attempts >= MAX_ATTEMPTS:
+        pull.forget(batch_id)
+    _run(context, batch, pull.run)
+
+
 # The lock: one import at a time works out or writes its rows.
 @app.task(name="imports.preview_import", lock="import", pass_context=True)
 def preview_import(context, batch_id):
@@ -63,4 +76,5 @@ def commit_import(context, batch_id, actor_id):
 @app.periodic(cron="0 8 * * *")
 @app.task(name="imports.purge", lock="import", queueing_lock="imports_purge")
 def purge(timestamp: int):
+    pull.forget_old()
     services.purge()

@@ -10,9 +10,29 @@
   <p class="mb-4"><strong>{{ batch.file_name }}</strong>: {{ batch.get_status_display }}.</p>
   {% if batch.error %}<p class="mb-4 text-red-600">{{ batch.error }}</p>{% endif %}
   {% if problem %}<p class="mb-4 text-red-600">{{ problem }}</p>{% endif %}
+  {% with read=batch.towbook.summary %}
+    {% if read %}
+      <p class="mb-4">
+        Read {{ read.read }} call{{ read.read|pluralize }} from Towbook: {{ read.customers }} customer{{ read.customers|pluralize }},
+        {{ read.with_phone }} with a phone and {{ read.with_email }} with an email. Left out:
+        {{ read.motor_club }} motor club, {{ read.cancelled }} cancelled, {{ read.not_rental }} not rentals,
+        {{ read.outside_dates }} outside the dates and {{ read.no_contact }} without a phone or email.
+      </p>
+      {% if read.read_back_to %}
+        <p class="mb-4 text-red-600">
+          Only calls back to {{ read.read_back_to }} were read. For older ones, read again with that
+          day as the last date.
+        </p>
+      {% endif %}
+    {% endif %}
+  {% endwith %}
 
   {% if step == "working" %}
-    <p>A background job is working on the file. This page refreshes by itself.</p>
+    {% if not batch.file and batch.towbook %}
+      <p>Reading your calls from Towbook. This can take a few minutes; the page refreshes by itself.</p>
+    {% else %}
+      <p>A background job is working on the file. This page refreshes by itself.</p>
+    {% endif %}
   {% elif step == "busy" %}
     <p class="mb-4">
       The portal is reading another file just now. What you chose is kept on this page: press Try
