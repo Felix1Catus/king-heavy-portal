@@ -124,6 +124,18 @@ def test_the_consent_screens_work(page, owner_page, errors):
     expect(page.get_by_text("was added successfully")).to_be_visible()
     ann = Contact.objects.get()
 
+    # Saving an untouched page writes nothing over what was added since it was opened. The browser
+    # sends the line breaks of the notes, shown and hidden, as CR LF.
+    Contact.objects.filter(pk=ann.pk).update(notes="first line\nsecond line")
+    open_page(f"contacts/contact/{ann.pk}/change/")
+    expect(page.locator("input[name=initial-notes]")).to_have_count(1)
+    Contact.objects.filter(pk=ann.pk).update(notes="first line\nsecond line\nOWES for March")
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was changed successfully")).to_be_visible()
+    clean()
+    ann.refresh_from_db()
+    assert (ann.first_name, ann.notes) == ("Ann", "first line\nsecond line\nOWES for March")
+
     # Do not contact asks first, then shows on the contact with its history.
     open_page(f"contacts/contact/{ann.pk}/change/")
     page.get_by_role("link", name="Do not contact").click()

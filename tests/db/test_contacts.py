@@ -2,11 +2,13 @@
 
 import csv
 import io
+import threading
+from html.parser import HTMLParser
 
 import pytest
 from auditlog.models import LogEntry
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connections, transaction
 from taggit.models import Tag
 
 from apps.consent.models import Suppression
@@ -160,6 +162,158 @@ def test_saving_the_page_keeps_a_merge_made_meanwhile(client, sign_in, monkeypat
     assert client.post(f"{CONTACTS}{contact.pk}/change/", data).status_code == 302
     contact.refresh_from_db()
     assert contact.merged_into == keeper
+
+
+class _Fields(HTMLParser):
+    """What a browser would send back if Save were pressed on the page as it is."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.data, self.inside, self.textarea, self.select = {}, False, None, None
+
+    def handle_starttag(self, tag, attrs):
+        # A browser sends every line break of every value as CR LF, hidden ones too.
+        attrs = {key: (value or "").replace("\n", "\r\n") for key, value in attrs}
+        if tag == "form":
+            self.inside = attrs.get("id") == "contact_form"
+        name = attrs.get("name")
+        if not self.inside or "__prefix__" in (name or ""):
+            return
+        if tag == "input" and name and attrs.get("type") not in ("submit", "checkbox", "button"):
+            self.data[name] = attrs.get("value") or ""
+        elif tag == "textarea":
+            self.textarea, self.data[name] = name, ""
+        elif tag == "select":
+            self.select = name
+        elif tag == "option" and self.select:
+            if "selected" in attrs or self.select not in self.data:
+                self.data[self.select] = attrs.get("value") or ""
+
+    def handle_endtag(self, tag):
+        if tag == "textarea" and self.textarea:
+            # The first line break belongs to the markup, and every one is sent as CR LF.
+            text = self.data[self.textarea].removeprefix("\n")
+            self.data[self.textarea] = text.replace("\n", "\r\n")
+            self.textarea = None
+        elif tag == "select":
+            self.select = None
+        elif tag == "form":
+            self.inside = False
+
+    def handle_data(self, data):
+        if self.textarea:
+            self.data[self.textarea] += data
+
+
+def page_fields(client, contact):
+    fields = _Fields()
+    fields.feed(client.get(f"{CONTACTS}{contact.pk}/change/").content.decode())
+    assert fields.data["first_name"] == contact.first_name
+    return fields.data
+
+
+def save(client, contact, data):
+    return client.post(f"{CONTACTS}{contact.pk}/change/", data)
+
+
+def test_saving_an_untouched_page_changes_nothing_in_the_notes(client, sign_in, monkeypatch):
+    manager = sign_in("Manager")
+    contact = make(notes="first line\nsecond line", tags=["vip"])
+    other = make("Bo", notes="OWES for March")
+    fields = page_fields(client, contact)
+    assert save(client, contact, fields).status_code == 302
+    contact.refresh_from_db()
+    assert contact.notes == "first line\nsecond line"  # not CR LF
+
+    save_after(monkeypatch, lambda: merge(contact, other, manager))  # while it is being saved
+    assert save(client, contact, page_fields(client, contact)).status_code == 302
+    contact.refresh_from_db()
+    assert contact.notes == "first line\nsecond line\n\nOWES for March"
+
+
+def test_saving_an_older_page_keeps_what_a_merge_and_others_added(client, sign_in):
+    manager = sign_in("Manager")
+    contact = make(first="", last="Lee", phone="9045550100", tags=["vip"])
+    other = make("Bo", company="Gone LLC", notes="OWES for March")
+    fields = page_fields(client, contact)  # opened before all of this:
+    merge(contact, other, manager)
+    contact.tags.add("roofer")
+    fields = fields | {"source": "chat"}
+    assert save(client, contact, fields).status_code == 302
+    contact.refresh_from_db()
+    assert (contact.first_name, contact.company, contact.notes, contact.source) == (
+        "Bo",
+        "Gone LLC",
+        "OWES for March",
+        "chat",
+    )
+    assert sorted(contact.tags.names()) == ["roofer", "vip"]
+
+
+def test_the_page_still_edits_tags_and_notes(client, sign_in):
+    sign_in("Manager")
+    contact = make(notes="old", tags=["vip"])
+    fields = page_fields(client, contact) | {"tags": "roofer, late payer", "notes": "new\r\nline"}
+    assert save(client, contact, fields).status_code == 302
+    contact.refresh_from_db()
+    assert contact.notes == "new\nline"
+    assert sorted(contact.tags.names()) == ["late payer", "roofer"]
+    assert save(client, contact, page_fields(client, contact) | {"tags": ""}).status_code == 302
+    assert not contact.tags.exists()
+
+
+@pytest.mark.parametrize(
+    ("field", "typed", "meanwhile"),
+    [
+        ("notes", "gate code 12", lambda c: Contact.objects.filter(pk=c.pk).update(notes="OWES")),
+        ("company", "Lee LLC", lambda c: Contact.objects.filter(pk=c.pk).update(company="Roofs")),
+        ("tags", "vip, mine", lambda c: c.tags.add("theirs")),
+    ],
+)
+def test_editing_what_somebody_else_changed_is_refused(client, sign_in, field, typed, meanwhile):
+    sign_in("Manager")
+    contact = make(tags=["vip"])
+    fields = page_fields(client, contact) | {field: typed}
+    meanwhile(contact)
+    before = (Contact.objects.values().get(pk=contact.pk), sorted(contact.tags.names()))
+    response = save(client, contact, fields)
+    for _ in range(2):  # and again from the page shown with the error
+        assert response.status_code == 200
+        assert "changed since this page was opened" in response.content.decode()
+        assert (Contact.objects.values().get(pk=contact.pk), sorted(contact.tags.names())) == before
+        shown = _Fields()
+        shown.feed(response.content.decode())
+        response = save(client, contact, shown.data)
+    assert save(client, contact, page_fields(client, contact) | {field: typed}).status_code == 302
+
+
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_a_merge_made_while_the_page_is_saved_waits_for_the_save(client, sign_in, monkeypatch):
+    manager = sign_in("Manager")
+    contact, other = make(notes="old"), make("Bo", notes="OWES for March")
+    finished = threading.Event()
+
+    def merge_elsewhere():
+        try:
+            merge(contact, other, manager)
+            finished.set()
+        finally:
+            connections.close_all()
+
+    thread = threading.Thread(target=merge_elsewhere)
+    seen = []
+
+    def during_the_save():
+        thread.start()
+        seen.append(finished.wait(1.0))
+
+    save_after(monkeypatch, during_the_save)
+    fields = page_fields(client, contact) | {"notes": "typed by hand"}
+    assert save(client, contact, fields).status_code == 302
+    thread.join(timeout=30)
+    assert seen == [False]  # it had to wait
+    contact.refresh_from_db()
+    assert contact.notes == "typed by hand\n\nOWES for March"
 
 
 def test_the_screen_refuses_a_number_twice(client, sign_in):

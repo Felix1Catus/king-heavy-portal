@@ -3,7 +3,8 @@
 from django import forms
 from django.core.exceptions import ValidationError
 from django.forms import BaseInlineFormSet
-from taggit.forms import TagWidget
+from taggit.forms import TagField, TagWidget
+from taggit.utils import edit_string_for_tags, parse_tags
 from unfold.forms import ActionForm
 from unfold.widgets import (
     UnfoldAdminSelectWidget,
@@ -19,11 +20,70 @@ class UnfoldTagWidget(TagWidget, UnfoldAdminTextInputWidget):
     pass
 
 
+class SeenTagField(TagField):
+    """taggit's field, able to carry the tags the page was shown with in a hidden input."""
+
+    def prepare_value(self, value):
+        if value is None or isinstance(value, str):
+            return value
+        return edit_string_for_tags(value)
+
+    def has_changed(self, initial_value, data_value):
+        if isinstance(initial_value, str):  # from the hidden input
+            return parse_tags(initial_value) != parse_tags(data_value or "")
+        return super().has_changed(initial_value, data_value)
+
+
 class ContactForm(forms.ModelForm):
+    """The page may have been open for a while. Each field carries the value it was shown with, so
+    that only what was typed is written (ContactAdmin.save_model), and what somebody else changed
+    meanwhile is neither put back nor written over without a word.
+    """
+
     class Meta:
         model = Contact
         fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
         widgets = {"tags": UnfoldTagWidget}
+        field_classes = {"tags": SeenTagField}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            for name, field in self.fields.items():
+                # Off only for a post that leaves the value out: then it is compared with now.
+                sent = self.add_initial_prefix(name) in self.data
+                field.show_hidden_initial = sent or not self.is_bound
+
+    def clean_notes(self):
+        return self.cleaned_data["notes"].replace("\r\n", "\n")  # browsers send CR LF
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.instance.pk:
+            return cleaned
+        for name in self.changed_data:
+            if not self.fields[name].show_hidden_initial:
+                continue
+            shown = self._as_compared(name, self.data.get(self.add_initial_prefix(name)))
+            typed = self._as_compared(name, self.data.get(self.add_prefix(name)))
+            if self._as_compared(name, self.initial.get(name)) not in (shown, typed):
+                self.add_error(
+                    name,
+                    "This was changed since this page was opened, so nothing was saved. "
+                    "Reload the page and make your change again.",
+                )
+        if "tags" not in self.changed_data:
+            cleaned.pop("tags", None)  # or save_m2m would put back the tags the page was shown with
+        return cleaned
+
+    @staticmethod
+    def _as_compared(name, value):
+        """A value as posted or as stored, in one shape."""
+        if name == "tags":
+            if value is None or isinstance(value, str):
+                return parse_tags(value or "")
+            return sorted(tag.name for tag in value)
+        return str(value or "").replace("\r\n", "\n").strip()
 
 
 class MethodFormSet(BaseInlineFormSet):

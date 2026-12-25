@@ -111,6 +111,12 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         shown = super().get_queryset(request).filter(merged_into=None)
         return shown.prefetch_related("methods", "tags")
 
+    def get_object(self, request, object_id, from_field=None):
+        if request.method == "POST" and object_id.isdigit():
+            # Held until the save commits: a merge or an opt-out waits, and then applies on top.
+            Contact.objects.select_for_update().filter(pk=object_id).first()
+        return super().get_object(request, object_id, from_field)
+
     def change_view(self, request, object_id, form_url="", extra_context=None):
         if object_id.isdigit():
             merged = Contact.objects.filter(pk=object_id).exclude(merged_into=None)
@@ -163,8 +169,8 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         if not change:
             obj.save()
             return
-        # Only what was edited is written. The rest of obj is as it was when the request began, and
-        # a Do not contact or a merge saved since then must stand.
+        # Only what was edited is written (see ContactForm). The rest of obj is as it was when the
+        # request began, and a Do not contact or a merge saved since then must stand.
         edited = [f.name for f in obj._meta.concrete_fields if f.name in form.changed_data]
         obj.save(update_fields=[*edited, "updated_at"])
 
