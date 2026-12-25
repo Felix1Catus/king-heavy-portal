@@ -1,5 +1,7 @@
 """A13 to A17: the data screens in a real browser, under the admin CSP policy."""
 
+from pathlib import Path
+
 import pytest
 from django.core.cache import cache
 from django.test import Client
@@ -7,6 +9,7 @@ from playwright.sync_api import expect
 
 from apps.accounts.models import User
 from apps.catalog.models import Attachment, Equipment, ZipCode
+from apps.contacts.models import Contact, Group
 from apps.messaging.models import Template
 from tests.conftest import enrol
 
@@ -71,5 +74,49 @@ def test_the_template_screen_works(page, owner_page, errors):
     assert Template.objects.get(name="Offer").body == "Hi {first_name|there}"
     page.locator("#result_list").get_by_role("link", name="Offer").click()
     expect(page.get_by_text("1 segment(s), GSM-7")).to_be_visible()
+    clean()
+    assert errors == []
+
+
+def test_the_contact_screens_work(page, owner_page, errors, live_server):
+    open_page, clean = owner_page
+    group = Group.objects.create(name="Best")
+
+    open_page("contacts/contact/add/")
+    page.fill("input[name=first_name]", "Ann")
+    page.fill("input[name=tags]", "vip")
+    page.get_by_text("Add another Phone or email").click()
+    page.locator("select[name=methods-0-kind]").select_option("phone")
+    page.fill("input[name=methods-0-value]", "(904) 555-0100")
+    clean()
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    ann = Contact.objects.get()
+    assert ann.methods.get().value == "+19045550100"
+
+    # The action bar: tag, group and export of the selected.
+    page.locator("input[name=_selected_action]").first.check()
+    page.locator("select[name=action]").select_option("add_to_group")
+    page.locator("select[name=group]").select_option(str(group.pk))
+    page.get_by_role("button", name="Run").click()
+    expect(page.get_by_text("Added 1 contact(s) to Best.")).to_be_visible()
+    clean()
+
+    page.locator("input[name=_selected_action]").first.check()
+    page.locator("select[name=action]").select_option("export_admin_action")
+    page.get_by_role("button", name="Run").click()
+    expect(page.get_by_text("Export 1 selected item.")).to_be_visible()
+    clean()
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Submit").click()
+    assert "+19045550100" in Path(download.value.path()).read_text(encoding="utf-8-sig")
+    clean()
+
+    # The member picker loads people from the server.
+    open_page(f"contacts/group/{group.pk}/change/")
+    expect(page.locator(".select2-selection__choice")).to_contain_text("Ann")
+    page.locator(".select2-selection").click()
+    expect(page.locator(".select2-results__option").first).to_be_visible()
     clean()
     assert errors == []

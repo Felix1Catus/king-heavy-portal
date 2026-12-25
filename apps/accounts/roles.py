@@ -34,6 +34,20 @@ _CATALOG = [
     *_model("catalog.zipcode", "view", "change"),
 ]
 
+_CRUD = ("view", "add", "change", "delete")
+# Everyone sees contacts. Managers, who import them, also change them; only Admins delete one.
+_CONTACTS_SEEN = [
+    *_model("contacts.contact", "view"),
+    *_model("contacts.contactmethod", "view"),
+    *_model("contacts.group", "view"),
+]
+_CONTACTS_KEPT = [
+    *_model("contacts.contact", "view", "add", "change"),
+    *_model("contacts.contactmethod", *_CRUD),
+    *_model("contacts.group", *_CRUD),
+    *_model("taggit.tag", *_CRUD),
+]
+
 PERMISSIONS = {
     ADMIN: [
         *_MANAGER,
@@ -48,9 +62,11 @@ PERMISSIONS = {
         "auditlog.view_logentry",
         "procrastinate.view_procrastinatejob",
         *_CATALOG,
+        *_CONTACTS_KEPT,
+        *_model("contacts.contact", "delete"),
     ],
-    MANAGER: _MANAGER,
-    STAFF: [],
+    MANAGER: [*_MANAGER, *_CONTACTS_KEPT],
+    STAFF: _CONTACTS_SEEN,
 }
 
 

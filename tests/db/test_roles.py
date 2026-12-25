@@ -18,6 +18,8 @@ from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.catalog.models import DeliveryZone, Equipment, Price, ZipCode
+from apps.contacts.models import Contact
+from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from apps.messaging.models import Template
@@ -158,6 +160,19 @@ ROWS = {
         "messaging/template", "messaging_template", "{template}",
         view=MANAGERS, add=MANAGERS, delete=MANAGERS,
     ),
+    # contacts
+    **admin_model(
+        "contacts/contact", "contacts_contact", "{contact}",
+        view=SIGNED_IN, add=MANAGERS, delete=ADMINS,
+    ),
+    "admin:contacts_contact_export": ("/admin/contacts/contact/export/", MANAGERS),
+    **admin_model(
+        "contacts/group", "contacts_group", "{contact_group}",
+        view=SIGNED_IN, add=MANAGERS, delete=MANAGERS,
+    ),
+    **admin_model(
+        "taggit/tag", "taggit_tag", "{tag}", view=MANAGERS, add=MANAGERS, delete=MANAGERS
+    ),
 }  # fmt: skip
 
 
@@ -197,7 +212,12 @@ def things(clean_queue, make_user):
         Heartbeat.objects.create(name=name, at=timezone.now())
     jobs.defer(tasks.heartbeat_rt, timestamp=0)
     machine = Equipment.objects.get(code="317g")
+    contact = Contact.objects.create(first_name="Ann")
+    contact.tags.add("vip")
     return {
+        "contact": contact.pk,
+        "contact_group": ContactGroup.objects.create(name="Best").pk,
+        "tag": contact.tags.get().pk,
         "equipment": machine.pk,
         "attachment": machine.attachments.first().pk,
         "price": Price.objects.create(equipment=machine, unit="day", amount=1).pk,

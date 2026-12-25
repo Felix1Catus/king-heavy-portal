@@ -55,6 +55,7 @@ FAKE_DELIVERS = env("FAKE_DELIVERS") == "1"
 
 INSTALLED_APPS = [
     "unfold",  # before the admin, whose site it replaces
+    "unfold.contrib.import_export",  # before import_export, whose pages it restyles
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -66,6 +67,8 @@ INSTALLED_APPS = [
     "allauth.account",
     "allauth.mfa",
     "auditlog",
+    "import_export",
+    "taggit",
     "procrastinate.contrib.django",
     "apps.core",
     "apps.accounts",

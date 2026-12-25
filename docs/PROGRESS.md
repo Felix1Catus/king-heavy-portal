@@ -230,3 +230,19 @@ Chromium under the admin policy.
 mail program. The segment count does not allow for Twilio's smart encoding, which turns curly quotes
 into plain ones, so it can only count high. `email_confirm` has no confirmation link yet (task D1).
 All seeded wording is a draft until the lawyer approves it (X5). WebKit.
+
+### A15: contacts, groups, tags, filters, export
+| done when | proof | result |
+|---|---|---|
+| (kind, value) unique | `tests/db/test_contacts.py::test_a_number_or_address_belongs_to_one_contact_once`, `test_the_screen_refuses_a_number_twice` | passed |
+| a cell starting `=` is prefixed on export | `test_the_export_prefixes_formulas`, `test_a_cell_a_spreadsheet_would_run_is_prefixed` (also `+ - @`, tab, CR; a plain number is left alone) | passed |
+| Staff view but cannot import | `test_staff_view_contacts_and_cannot_import_change_or_export` | passed |
+
+**Tested:** numbers and emails stored normalised with what was typed kept; one primary per kind; search
+by formatted or partial number, email, name, company and a misspelt name; a group's members plus its
+saved filter; a filter with an unknown name or unreadable value raises instead of matching everyone,
+and no filter adds nobody; tag and group actions; export of the selected; only Admins delete; the
+contact, group, export and member-picker screens in Chromium under the admin policy.
+**Not tested:** "cannot import" is the missing permission: the import screens come with tasks A18 to
+A21. Search speed with a large list (the trigram index serves the fuzzy match only). Opening the CSV in
+Excel. WebKit and phones.
