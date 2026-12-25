@@ -1,0 +1,78 @@
+<p class="mb-2">
+  <a class="underline me-4" href="?">All rows</a>
+  {% for key, label, count in outcomes %}
+    <a class="underline me-4" href="?outcome={{ key }}">{{ label }}: {{ count }}</a>
+  {% endfor %}
+</p>
+<p class="mb-4">
+  {% for key, label, count in flags %}
+    <a class="underline me-4" href="?flag={{ key }}">{{ label }}: {{ count }}</a>
+  {% endfor %}
+</p>
+<p class="mb-4">
+  Held rows are not imported: they have no valid phone or email, or their phone and email belong to
+  two different contacts. A duplicate is a person already on an earlier row, or one the file adds
+  nothing about; a new number or email on it is still added. Opted-out people stay opted out.
+</p>
+<div class="overflow-x-auto mb-4">
+  <table class="w-full border border-base-200 dark:border-base-800">
+    <thead>
+      <tr>
+        <th class="text-left px-3 py-2">Row</th>
+        <th class="text-left px-3 py-2">Outcome</th>
+        <th class="text-left px-3 py-2">Flags</th>
+        <th class="text-left px-3 py-2">Name</th>
+        <th class="text-left px-3 py-2">Company</th>
+        <th class="text-left px-3 py-2">Phone</th>
+        <th class="text-left px-3 py-2">Email</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in page %}
+        <tr class="border-t border-base-200 dark:border-base-800 align-top">
+          <td class="px-3 py-2">{{ row.row_number }}</td>
+          <td class="px-3 py-2">{{ row.outcome_label }}</td>
+          <td class="px-3 py-2">
+            {% for label in row.flag_labels %}<span class="text-red-600 me-2">{{ label }}</span>{% endfor %}
+          </td>
+          <td class="px-3 py-2">{{ row.parsed.first_name }} {{ row.parsed.last_name }}</td>
+          <td class="px-3 py-2">{{ row.parsed.company }}</td>
+          <td class="px-3 py-2">{% for phone in row.parsed.phones %}<div>{{ phone.value }}</div>{% endfor %}</td>
+          <td class="px-3 py-2">{% for email in row.parsed.emails %}<div>{{ email.value }}</div>{% endfor %}</td>
+        </tr>
+        {% if row.flags or row.outcome == "held" %}
+          <tr>
+            <td></td>
+            <td class="px-3 pb-2 text-xs" colspan="6">
+              {% for item in row.conflicts %}
+                <div>
+                  {% if item.field == "contacts" %}
+                    The phone and email belong to different people:
+                    {% for id in item.ids %}
+                      <a class="underline" href="{% url 'admin:contacts_contact_change' id %}">contact {{ id }}</a>{% if not forloop.last %}, {% endif %}
+                    {% empty %}
+                      see the earlier rows of the file
+                    {% endfor %}
+                  {% else %}
+                    {{ item.field }}: the portal has “{{ item.current }}”, the file “{{ item.imported }}”
+                  {% endif %}
+                </div>
+              {% endfor %}
+              <div>
+                In the file:
+                {% for heading, cell in row.raw.items %}{{ heading }} “{{ cell|truncatechars:80 }}”{% if not forloop.last %}; {% endif %}{% endfor %}
+              </div>
+            </td>
+          </tr>
+        {% endif %}
+      {% empty %}
+        <tr><td class="px-3 py-2" colspan="7">No rows.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="mb-4">
+  {% if page.has_previous %}<a class="underline me-4" href="?{{ chosen }}&p={{ page.previous_page_number }}">Previous</a>{% endif %}
+  Page {{ page.number }} of {{ page.paginator.num_pages }}
+  {% if page.has_next %}<a class="underline ms-4" href="?{{ chosen }}&p={{ page.next_page_number }}">Next</a>{% endif %}
+</p>

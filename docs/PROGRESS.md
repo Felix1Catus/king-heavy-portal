@@ -313,3 +313,15 @@ finished import is refused; upload, mapping and preview button in Chromium under
 (`tests/browser/test_import_screens.py`).
 **Not tested:** real Towbook headings (X4), so the suggestions and the locked words are untried on them.
 WebKit and phones.
+
+### A20: import preview
+| done when | proof | result |
+|---|---|---|
+| one fixture yields every outcome and flag, `opted_out` included | `tests/db/test_import.py::test_one_fixture_yields_every_outcome_and_flag` (`calls.xlsx` against made-up contacts and one opt-out) | passed |
+
+**Tested:** parsing of names, numbers, extensions, emails, free text, tags and notes; rows that lean on
+each other; two people behind one row; offers-only opt-outs, Do not contact and merged contacts; the
+preview writes no contact and no consent row; a changed mapping replaces the rows; counts and filters
+on the page; the preview in Chromium under the admin policy.
+**Not tested:** free text and full names as a real export writes them (X4). A preview of 50,000 rows for
+speed. WebKit and phones.

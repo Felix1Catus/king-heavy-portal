@@ -69,4 +69,8 @@ def test_the_import_screens_work(work, page, owner_page, errors):
     batch.refresh_from_db()
     assert batch.status == "ready"
     clean()
+    page.get_by_role("link", name="Bad phone: 1").click()
+    expect(page.get_by_text("Nobody Reachable", exact=True)).to_be_visible()
+    expect(page.get_by_text("Page 1 of 1")).to_be_visible()
+    clean()
     assert errors == []

@@ -17,6 +17,9 @@
     {% include "admin/imports/mapping.html" %}
   {% elif step == "ready" %}
     <p class="mb-4">{{ batch.counts.rows }} rows, {{ batch.counts.excluded }} left out as not rentals.</p>
-    <p><a class="text-primary-600 underline" href="?step=map">Change the columns or the rentals</a></p>
+    <p class="mb-4">
+      <a class="text-primary-600 underline" href="?step=map">Change the columns or the rentals</a>
+    </p>
+    {% include "admin/imports/rows.html" %}
   {% endif %}
 {% endblock %}

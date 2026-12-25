@@ -9,9 +9,15 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from procrastinate.contrib.django.models import ProcrastinateJob
 
+from apps.consent import services as consent
+from apps.consent.models import ConsentEvent
+from apps.contacts.models import Contact, ContactMethod
+from apps.contacts.services import add_method, do_not_contact, merge
 from apps.core.models import ActivityEvent
 from apps.imports import mapping, read
 from apps.imports.models import ImportBatch, ImportMapping, ImportRow
+from apps.imports.parse import parse
+from apps.imports.preview import judge
 
 FIXTURES = Path(__file__).parent / "fixtures" / "imports"
 FORMATS = ("calls.xlsx", "calls.xls", "calls_cp1252.csv")
@@ -502,3 +508,216 @@ def test_a_finished_import_cannot_be_mapped_again(upload, client):
     ImportBatch.objects.filter(pk=batch.pk).update(status="done")
     response = client.post(page(batch), {"action": "preview"}, follow=True)
     assert "Nothing was changed" in response.content.decode()
+
+
+# A20: the preview
+
+
+def contact(first="", last="", *, phones=(), emails=(), **fields):
+    made = Contact.objects.create(first_name=first, last_name=last, **fields)
+    for kind, values in (("phone", phones), ("email", emails)):
+        for value in values:
+            add_method(made, kind, value)
+    return made
+
+
+def stop(phone, reason="sms_stop", scope="all"):
+    consent.withdraw("sms", phone, reason, scope, consent.Source.STAFF)
+
+
+@pytest.fixture
+def on_file(db):
+    """What the portal already holds, so that calls.xlsx yields every outcome and flag."""
+    stop("9045550116")
+    return {
+        "dana": contact("Dana", "Ortiz", phones=["9045550112"]),  # gets an email
+        "pat": contact("Pat", "Existing", phones=["9045550113"], emails=["pat@example.com"]),
+        "phone_owner": contact("Mona", "One", phones=["9045550114"]),
+        "email_owner": contact("Otto", "Two", emails=["other@example.com"]),
+        "bob": contact("Bob", "Lee", phones=["9045550117"]),
+    }
+
+
+def judged(batch):
+    return {row.row_number: (row.outcome, row.flags) for row in batch.rows.all()}
+
+
+def test_one_fixture_yields_every_outcome_and_flag(upload, submit, on_file, client):
+    before = (Contact.objects.count(), ContactMethod.objects.count(), ConsentEvent.objects.count())
+    batch = upload("calls.xlsx")
+    submit(batch)
+    assert (batch.status, batch.error) == ("ready", "")
+    assert judged(batch) == {
+        5: ("new", []),
+        6: ("excluded", []),
+        7: ("update", []),  # an email for Dana
+        8: ("duplicate", []),  # Marcus again
+        9: ("duplicate", []),  # nothing to add
+        10: ("held", ["invalid_phone", "invalid_email"]),
+        11: ("held", ["conflict"]),  # phone and email of two people
+        12: ("new", ["invalid_email"]),
+        13: ("new", ["opted_out"]),
+        14: ("update", ["conflict"]),  # Robert, on file as Bob
+        15: ("excluded", []),
+        17: ("new", []),
+        18: ("excluded", []),
+    }
+    assert batch.counts == {
+        "rows": 13,
+        "excluded": 3,
+        "new": 4,
+        "update": 2,
+        "duplicate": 2,
+        "held": 2,
+        "flags": {"invalid_phone": 1, "invalid_email": 2, "opted_out": 1, "conflict": 2},
+    }
+    mixed = batch.rows.get(row_number=11)
+    assert mixed.conflicts == [
+        {"field": "contacts", "ids": [on_file["phone_owner"].pk, on_file["email_owner"].pk]}
+    ]
+    assert batch.rows.get(row_number=14).conflicts == [
+        {"field": "first_name", "current": "Bob", "imported": "Robert"}
+    ]
+    # The preview writes nothing outside its own rows.
+    assert before == (
+        Contact.objects.count(),
+        ContactMethod.objects.count(),
+        ConsentEvent.objects.count(),
+    )
+    assert not batch.rows.exclude(contact=None).exists()
+
+    html = client.get(page(batch)).content.decode()
+    for words in ("New: 4", "Update: 2", "Duplicate: 2", "Held: 2", "Left out: 3", "Opted out: 1"):
+        assert words in html
+    assert "the portal has “Bob”, the file “Robert”" in html
+    held = client.get(page(batch) + "?outcome=held").context["page"]
+    assert [row.row_number for row in held] == [10, 11]
+    flagged = client.get(page(batch) + "?flag=opted_out").context["page"]
+    assert [row.row_number for row in flagged] == [13]
+    assert client.get(page(batch) + "?outcome=junk&flag=junk&p=junk").status_code == 200
+
+
+def test_parsed_values_are_normalised(upload, submit):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    jose = batch.rows.get(row_number=17).parsed
+    assert jose["phones"] == [
+        {"value": "+19045550119", "typed": "+19045550119"},
+        {"value": "+19045550120", "typed": "+19045550120"},
+    ]
+    assert (jose["first_name"], jose["last_name"]) == ("José", "Peña")
+    marcus = batch.rows.get(row_number=5).parsed
+    assert marcus["phones"] == [{"value": "+19045550110", "typed": "(904) 555-0110"}]
+    assert marcus["company"] == "Bell Grading LLC"
+    assert marcus["notes"] == "317G for a week"
+
+
+def test_the_preview_of_a_changed_mapping_replaces_the_rows(upload, submit):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    submit(batch, rule="all", change={"Notes": "ignore"})
+    assert batch.counts["excluded"] == 0
+    assert batch.rows.count() == 13
+    assert batch.rows.get(row_number=5).parsed["notes"] == ""
+
+
+@pytest.mark.parametrize(
+    ("columns", "cells", "parsed"),
+    [
+        (
+            {"info": "contact_text"},
+            {"Info": "Ann Lee, cell (904) 555-0100 ann@example.com"},
+            {"first_name": "Ann", "last_name": "Lee", "company": ""},
+        ),
+        ({"who": "full_name"}, {"Who": "Lee, Ann"}, {"first_name": "Ann", "last_name": "Lee"}),
+        ({"who": "full_name"}, {"Who": "Acme Grading Co."}, {"company": "Acme Grading Co."}),
+        ({"who": "full_name"}, {"Who": "Cher"}, {"first_name": "Cher", "last_name": ""}),
+        (
+            {"f": "first_name", "who": "full_name"},
+            {"F": "Annie", "Who": "Ann Lee"},
+            {"first_name": "Annie", "last_name": ""},  # a name column wins
+        ),
+        ({"t": "tag"}, {"T": "vip; repeat, vip"}, {"tags": ["vip", "repeat"]}),
+        ({"a": "note", "b": "note"}, {"A": "one", "B": "two"}, {"notes": "one\ntwo"}),
+    ],
+)
+def test_parse(columns, cells, parsed):
+    got, flags = parse(cells, columns)
+    assert {key: got[key] for key in parsed} == parsed
+    assert flags == []
+
+
+def test_parse_free_text_and_extensions():
+    parsed, _ = parse(
+        {"Info": "call 904-555-0100 ext 7 or a@example.com"}, {"info": "contact_text"}
+    )
+    assert parsed["phones"] == [
+        {"value": "+19045550100", "typed": "+19045550100 ext. 7"},
+    ]
+    assert parsed["emails"] == [{"value": "a@example.com", "typed": "a@example.com"}]
+    assert parsed["first_name"] == ""  # "call" is a label, not a name
+    parsed, _ = parse({"P": "904-555-0100 x12"}, {"p": "phone"})
+    assert parsed["phones"] == [{"value": "+19045550100", "typed": "904-555-0100 x12"}]
+    assert parse({"P": "n/a", "E": "none"}, {"p": "phone", "e": "email"})[1] == [
+        "invalid_phone",
+        "invalid_email",
+    ]
+
+
+def row(number, phones=(), emails=(), **parsed):
+    empty = {"first_name": "", "last_name": "", "company": "", "notes": "", "tags": []}
+    addresses = {
+        "phones": [{"value": value, "typed": value} for value in phones],
+        "emails": [{"value": value, "typed": value} for value in emails],
+    }
+    return ImportRow(row_number=number, parsed=empty | addresses | parsed)
+
+
+def test_outcomes_of_rows_that_lean_on_each_other(db):
+    ann = contact("Ann", phones=["9045550100"])
+    contact("Bo", phones=["9045550101"])
+    rows = [
+        row(1, ["+19045550102"], first_name="Cy"),  # new
+        row(2, ["+19045550102"], ["cy@example.com"]),  # the same person, with an email
+        row(3, [], ["cy@example.com"], first_name="Si"),  # found by that email: another name
+        row(4, ["+19045550100", "+19045550101"]),  # two people's numbers
+        row(5, ["+19045550102", "+19045550100"]),  # a person of the file and one on file
+        row(6, ["+19045550100"], tags=["vip"]),  # a tag is something to add
+        row(7),  # nothing to reach them by
+    ]
+    judge(rows)
+    assert [(r.outcome, r.flags) for r in rows] == [
+        ("new", []),
+        ("duplicate", []),
+        ("duplicate", ["conflict"]),
+        ("held", ["conflict"]),
+        ("held", ["conflict"]),
+        ("update", []),
+        ("held", []),
+    ]
+    assert rows[4].conflicts == [{"field": "contacts", "ids": [ann.pk]}]
+
+
+@pytest.mark.parametrize(("reason", "scope"), [("sms_stop", "all"), ("manual", "marketing")])
+def test_any_opt_out_in_force_is_flagged(db, reason, scope):
+    stop("9045550100", reason, scope)
+    rows = [row(1, ["+19045550100"])]
+    judge(rows)
+    assert rows[0].flags == ["opted_out"]
+
+
+def test_a_do_not_contact_person_is_flagged_on_any_address(db, make_user):
+    ann = contact("Ann", phones=["9045550100"])
+    do_not_contact(ann, make_user("Admin"))
+    rows = [row(1, ["+19045550100"], ["new@example.com"])]
+    judge(rows)
+    assert rows[0].flags == ["opted_out"]
+
+
+def test_a_merged_contact_is_found_as_its_keeper(db, make_user):
+    keeper = contact("Ann", phones=["9045550100"])
+    other = contact("Annie", emails=["ann@example.com"])
+    merge(keeper, other, make_user("Admin"))
+    rows = [row(1, ["+19045550100"], ["ann@example.com"])]
+    judge(rows)
+    assert (rows[0].outcome, rows[0].flags) == ("duplicate", [])  # one person, not two

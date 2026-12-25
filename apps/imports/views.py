@@ -3,10 +3,12 @@
 import hashlib
 
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from django.utils import timezone
+from django.utils.http import urlencode
 from django.views.generic import FormView, TemplateView
 from unfold.views import UnfoldModelAdminViewMixin
 
@@ -15,10 +17,12 @@ from apps.core import activity, jobs
 from . import mapping, read, services, tasks
 from .forms import MappingForm, SheetForm, UploadForm
 from .models import ImportBatch
+from .preview import FLAGS, OUTCOMES
 
 Status = ImportBatch.Status
 WORKING = (Status.MAPPED, Status.PREVIEWING, Status.COMMITTING)
 BUSY = "This import is being worked on or has been imported. Nothing was changed."
+ROWS_A_PAGE = 50
 
 
 class UploadView(UnfoldModelAdminViewMixin, FormView):
@@ -79,6 +83,8 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         batch = kwargs.pop("batch", None) or self.batch()
         step = self.step(batch)
         context = super().get_context_data(batch=batch, step=step, **kwargs)
+        if step in (Status.READY, Status.DONE):
+            context |= self.rows_context(batch)
         if step != "map":
             return context
         try:
@@ -94,6 +100,28 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             columns, rules = services.saved_mapping(sheet)
             context["form"] = MappingForm(sheet=sheet, initial=self.initial(columns, rules))
         return context
+
+    def rows_context(self, batch):
+        """The counts, and one page of the rows, all or those with one outcome or flag."""
+        rows = batch.rows.all()
+        outcome, flag = self.request.GET.get("outcome"), self.request.GET.get("flag")
+        if outcome in OUTCOMES:
+            rows = rows.filter(outcome=outcome)
+        if flag in FLAGS:
+            rows = rows.filter(flags__contains=[flag])
+        page = Paginator(rows, ROWS_A_PAGE).get_page(self.request.GET.get("p"))
+        for row in page:
+            row.outcome_label = OUTCOMES.get(row.outcome, "")
+            row.flag_labels = [FLAGS[name] for name in row.flags]
+        counts, flags = batch.counts, batch.counts.get("flags", {})
+        chosen = [("outcome", outcome)] if outcome in OUTCOMES else []
+        chosen += [("flag", flag)] if flag in FLAGS else []
+        return {
+            "page": page,
+            "outcomes": [(key, label, counts.get(key, 0)) for key, label in OUTCOMES.items()],
+            "flags": [(key, label, flags.get(key, 0)) for key, label in FLAGS.items()],
+            "chosen": urlencode(chosen),
+        }
 
     @staticmethod
     def initial(columns, rules):
