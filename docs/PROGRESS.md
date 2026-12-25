@@ -564,3 +564,45 @@ fields (D-091): `test_an_older_page_does_not_put_back_a_corrected_number`,
 `test_an_older_page_cannot_change_a_number_corrected_meanwhile`,
 `test_an_old_number_given_to_somebody_else_does_not_block_the_older_page`,
 `test_the_page_still_edits_and_removes_its_own_numbers`. All five cases failed before the fix.
+
+## Review fixes, third round (a review of the second round)
+All eight findings held and were fixed. Each was reproduced before the fix with a test that failed.
+The import's guess and lock were rewritten with fewer rules (D-093, D-094) rather than added to.
+
+| finding | what it did before | proof |
+|---|---|---|
+| a line of data was taken for the headings | an ordinary export could not be imported | `tests/unit/test_import_sheets.py`: `test_a_sheet` (49 layouts, from all three reviews and made-up exports), `test_a_generated_sheet` (400 seeds) |
+| a private word in a title above the headings | phone or name column never read | the same |
+| a line under the headings holding "Company" | equipment and deposit columns never read | the same |
+| Preview while another file was read (D-095) | the choices were thrown away | `test_what_was_chosen_is_kept_while_another_file_is_read`, `test_the_import_screens_work` in Chromium |
+| a tag with a quote or a line break (D-096) | every save refused as out of date | `test_a_tag_that_a_text_box_cannot_hold_does_not_block_the_page` |
+| a lone CR in the notes (D-096) | every save refused as out of date | `test_a_lone_carriage_return_does_not_block_the_page` |
+| Save pressed twice (D-096) | "nothing was saved", though it was | `test_save_pressed_twice_is_not_taken_for_a_change_by_somebody_else`, `test_the_contact_page_saves_what_a_browser_cannot_show` in Chromium |
+| more than about 163 phones and emails (D-097) | HTTP 400 | `test_a_contact_with_hundreds_of_numbers_and_addresses_can_be_saved` |
+
+The table test also found, and the new rules close: private columns left open when a title two or more
+rows above the headings was chosen as the heading row, and "License" and "Birth" left open on a second
+heading line with blanks.
+
+**Full run after these fixes (2026-12-25, local):** unit 617 passed, database 531, failure 4, none
+skipped; browser 12 passed on Chromium, and 24 passed with `--browser chromium` given twice. `ruff`,
+`lint-imports` (4 kept) and `makemigrations --check` clean.
+
+**Also tried, with scripts that are not in the repository:** 4,000 made-up sheets harder than the
+test's (unknown name headings, "N/A" for a missing phone, unnamed columns): no private column open,
+whichever row was chosen, and no phone or email column closed; 42 had another column closed, 15 a wrong
+guess and 3 a wrong delimiter.
+
+**Still wrong, and known:**
+- On a sheet with unknown headings, unnamed columns or "N/A" for missing phones the guess can still
+  miss; the manager then corrects the row.
+- A column with an unknown heading ("Account Name") directly under a title with a private word is
+  closed; a group line parted from its headings by an empty row closes nothing.
+- A heading that only contains a locked word ("Template", "Moving") is still closed by its own text.
+- A row of data chosen by hand as headings shows its values as column names.
+- Editing the tag box of a contact with a quoted tag still splits that tag.
+- Save pressed twice while adding a new number saves it, then says a contact already has it.
+
+**Not tested:** WebKit (CI runs it); the images and the compose stack; the new page under gunicorn; a
+real Towbook or rental export (X4), so the guess and lock rules are still untried on real headings;
+`check --deploy` and `pip-audit`.
