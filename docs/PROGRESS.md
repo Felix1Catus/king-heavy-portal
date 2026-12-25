@@ -200,6 +200,101 @@ an error report from a failing key form shows no value; the pages in Chromium un
 **Not tested:** real provider keys (none exist here) and whether a saved key works with its provider
 (tasks X2, B14); rotation on a server; WebKit.
 
+### A8: Django mail behind the test list
+| done when | proof | result |
+|---|---|---|
+| test mode drops reset mail to an unlisted address | `tests/db/test_mail.py::test_test_mode_drops_reset_mail_to_an_unlisted_address` (the switch and `FORCE_TEST_MODE`) | passed |
+| fake mode never opens a socket | `test_the_fake_provider_never_opens_a_socket` (every Python socket blocked, with a live-provider control) | passed |
+| a forced 500 on a key form mails no POST value | `test_a_forced_500_on_a_key_form_mails_no_posted_value` (the request anymail would post to Postmark) | passed |
+| SPF and DKIM pass on one live mail | none | **open**: needs the Postmark account (X2) and DNS (X3); steps in the RUNBOOK |
+
+**Tested:** only listed recipients are kept, also with a listed address as the display name, two
+addresses in one string and anymail's `esp_extra`; with test mode off the sender from Settings; no
+token and a Postmark error raise without an address or key; a job failed in an in-process worker
+mails the admins; an unknown address gets no reset mail.
+**Not tested:** any call to Postmark (the HTTP request is replaced in every test); delivery, SPF,
+DKIM; error mail from a worker in its own container.
+
+### A9: Google Cloud VM and keys
+`ops/gcp.md` (the set-up, step by step) and `ops/fetch-secrets.sh`. **Nothing was run against Google
+Cloud: there is no account yet (errands X2, X3), so the task stays open.**
+
+| done when | proof | result |
+|---|---|---|
+| SSH only through IAP | the firewall commands in `ops/gcp.md` sections 3 and 5 | **open**: no machine |
+| secret files have the listed owners and modes | `tests/unit/test_ops_scripts.py::test_the_secret_files_get_their_values_owners_and_modes`, `test_as_root_the_owners_really_change` (stand-in `gcloud`) | passed locally; **open** on the VM |
+| upgrades timer active | `ops/gcp.md` sections 4 and 5 | **open**: no machine |
+
+**Tested:** the script against a stand-in `gcloud` (values, owners, modes, a secret that fails or is
+empty changes nothing, a second run); `bash -n` and shellcheck 0.12.0 on every script; the shell
+blocks of the guide parse.
+**Not tested:** every `gcloud` command in the guide (none was run, flags are as the spec and Google's
+documentation give them); Docker's install steps on Debian 13; the DNS record.
+
+### A10: keyless deploy and rollback
+`ops/deploy.sh`, `ops/install.sh`, `.github/workflows/deploy.yml`. **No release has run on Google
+Cloud or GitHub, so the task stays open.** "Trial stack" below: `install.sh` run on the build machine
+against the real `compose.yaml` with stand-in images (no apt packages) from a local registry, other
+ports instead of 80 and 443, `gcplogs` and image pruning left out.
+
+| done when | proof | result |
+|---|---|---|
+| green sha gives HTTPS `/healthz` 200 | trial stack: first release, `/healthz` ok through Caddy | passed on the trial stack; **open** on the server |
+| red sha refused | `tests/unit/test_deploy.py::test_only_a_commit_that_passed_ci_is_released` (stand-in `gh`) | passed; **open** on GitHub |
+| previous sha rolls back | trial stack: v2, then v1 again | passed on the trial stack; **open** on the server |
+| failed healthcheck restores the old TAG | `test_a_release_that_does_not_come_up_puts_the_old_tag_back`; trial stack: a web image that cannot start, one that is unhealthy, a worker that exits | passed |
+| memory use recorded | `memory.log` on the trial stack | recorded there (16 GB machine); **open** on the e2-small |
+| a second deploy passes while `backup.sh` does not exist, and a changed ops file is then in `/opt/portal` | trial stack; `test_install_copies_the_release_and_keeps_the_servers_own_files` (the test for a missing `backup.sh` was replaced by A11's opposite one) | passed (task A11 then removes the first half, as planned) |
+
+**Tested:** also a failed first release, a rollback that fails too, the server's `.env` and `app.env`
+kept, the Caddyfile updated in place; the workflow's shell steps with stand-ins (stops when variables
+are missing, builds only missing images, empties `/tmp/ops` first); actionlint 1.7.12 on both workflows.
+**Not tested:** the workflow on GitHub; Google's sign-in, `gcloud compute ssh`/`scp` through IAP and
+their flags; building the real images; an e2-small.
+
+### A11: continuous backup and monitoring
+`ops/backup.sh`, `ops/systemd/portal-backup.{service,timer}`, the `core.backup` task, `/healthz/backup`,
+`manage.py heartbeat`, `ops/gcp.md` sections 7 and 9. **Nothing was run against Google Cloud, so the
+task stays open.** "Rehearsal" below: the real `compose.yaml` and scripts with stand-in images and a
+local storage emulator (fake-gcs-server, plus a small shim for the XML multipart upload that Barman
+uses and the emulator lacks).
+
+| done when | proof | result |
+|---|---|---|
+| `barman-cloud-check-wal-archive` first | rehearsal, as written in `ops/gcp.md` section 9 | passed on the emulator; **open** on Cloud Storage |
+| WAL within 5 min | rehearsal: in the bucket 295 s after a write, no manual switch | passed on the emulator; **open** |
+| base backup listed | rehearsal: one from `backup.sh`, one from the next release | passed on the emulator; **open** |
+| forced archive failure gives 503 and an alert email | `tests/db/test_backup.py`; rehearsal: bucket stopped, 503 after about 2 min with the reason logged, 200 about 10 s after it returned | 503 passed; **the alert email is open** (Google uptime check) |
+| one dump decrypts with the offline private key | `test_the_dump_is_encrypted_to_the_owners_key`; rehearsal: the worker's dump, unreadable for the server, `PGDMP` with a throwaway private key | passed with a test key; **open** with the owner's (errand X10) |
+| a deploy without an executable `backup.sh` fails | `test_without_a_backup_nothing_is_released` | passed |
+
+**Tested:** also every reason `/healthz/backup` can fail; no database; `backup.sh`'s order, a failed
+step leaving no heartbeat, a missing bucket; `install.sh` installing the timer (stand-in `systemctl`);
+`systemd-analyze verify` on the units and the timer's calendar line.
+**Not tested:** Cloud Storage and its permissions; the real images (the stand-ins have no apt packages);
+the timer firing under systemd; `barman-cloud-backup-delete` removing anything (no backup is 30 days
+old); the 90-day lifecycle rule; uptime checks and alert policies; CI's new client-tools step.
+
+### A12: rebuild on a fresh server
+`ops/db/restore.sh` (database image tag now `18.7-2`), `manage.py restore_check`, and in
+`docs/RUNBOOK.md` the monthly drill, the quarterly check of a nightly dump and the replacement of a
+lost server. **No drill has run on Google Cloud, so the task stays open.** "Rehearsal" is as under A11:
+stand-in images and a storage emulator, on the build machine.
+
+| done when | proof | result |
+|---|---|---|
+| new drill VM: image, database and keys rebuilt | rehearsal: a second compose project with an empty volume, from the bucket | passed on stand-ins; **open** on a VM |
+| `restore_check` passes | `tests/db/test_restore_check.py`; rehearsal | passed; **open** |
+| a secret decrypts with Secret Manager keys and with the offline copy | rehearsal: with the server's key file and with a copy; a wrong copy refused | passed with test keys; **open** |
+| time and data age recorded | the drill log table in the RUNBOOK | **open**: the rehearsal's database is tiny, so its time says nothing about the real one |
+| the newest dump restores by the laptop steps, written in RUNBOOK | rehearsal: the steps as written, a key with a passphrase | passed with a test key; **open** with the owner's |
+
+**Tested:** `restore.sh` with a stand-in Barman (latest and point in time, a failed restore, no server
+name); rehearsal also of a restore to a chosen time (the row written after it is absent), of replacing
+a lost server (restore from `portal`, archive and base backup under `portal2`), of signing in on the
+restored copy, and of `restore.sh` refusing a data directory in use.
+**Not tested:** Cloud Storage, a VM, IAP, every `gcloud` command in the drill; the real images; a
+database of real size; `manage.py after_restore`, which is task B17 and does not exist yet.
 
 ### A13: catalog and ZIP list
 | done when | proof | result |
@@ -355,4 +450,3 @@ The XLSX run was stopped before its commit.
 **Not tested:** a real Towbook export (X4). A commit of 50,000 rows that updates contacts, or that runs
 while the worker is redeployed. The purge started by its schedule (the job was deferred by the test).
 Images, the shared upload folder between containers, WebKit and phones.
-

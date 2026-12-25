@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "import_export",
     "taggit",
     "procrastinate.contrib.django",
+    "dbbackup",
     "apps.core",
     "apps.accounts",
     "apps.contacts",
@@ -139,6 +140,8 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_LOGIN_METHODS = {"email"}
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*", "password2*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"  # an Admin types the addresses
+# The portal mails only its own people: no "you have no account" mail to whoever is typed in.
+ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 # Safe with signup closed; without it an unverified EmailAddress row blocks the set-up page.
 MFA_ALLOW_UNVERIFIED_EMAIL = True
 MFA_TOTP_ISSUER = "King Heavy portal"
@@ -154,8 +157,34 @@ CACHES = {
 # Error reports show no posted value.
 DEFAULT_EXCEPTION_REPORTER_FILTER = "apps.core.reporting.MaskPost"
 
-# No mail leaves before task A8 puts the test list in front of it.
-EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+# All of Django's mail goes through the test list; with PROVIDER_EMAIL=fake none of it leaves.
+EMAIL_BACKEND = "apps.messaging.mail.GuardedEmailBackend"
+# Who gets error mail. In test mode they too must be on the test list.
+ADMINS = [("", address) for address in env_list("ADMIN_EMAILS")]
+
+# Everything to the console (gcplogs on the server); errors also to ADMINS, without DEBUG.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "{levelname} {name}: {message}", "style": "{"}},
+    "filters": {"no_debug": {"()": "django.utils.log.RequireDebugFalse"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+        "error_mail": {
+            "class": "apps.core.reporting.ErrorMail",
+            "level": "ERROR",
+            "filters": ["no_debug"],
+        },
+    },
+    "root": {"handlers": ["console", "error_mail"], "level": "INFO"},
+    "loggers": {
+        # Without this Django's own handlers would print and mail its errors a second time.
+        "django": {"handlers": [], "level": "INFO"},
+        # One line per registered task at every start.
+        "procrastinate.blueprints": {"level": "WARNING"},
+        "procrastinate.periodic": {"level": "WARNING"},
+    },
+}
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
@@ -173,6 +202,14 @@ UNFOLD = {
     "SITE_URL": None,  # no public site to "view"
     "ENVIRONMENT": "apps.core.admin.environment",
 }
+
+# Backups (platform.md sections 8 and 9). The server sets these; elsewhere nothing is dumped.
+BACKUP_CHECK = env("BACKUP_CHECK") == "1"  # turns /healthz/backup on
+DUMP_BUCKET = env("DUMP_BUCKET")
+DBBACKUP_GPG_RECIPIENT = env("BACKUP_GPG_RECIPIENT")  # the owner's public key, in the image
+DBBACKUP_GPG_ALWAYS_TRUST = True
+DBBACKUP_HOSTNAME = "portal"  # in the file name, instead of the container's random one
+DBBACKUP_SEND_EMAIL = False  # its own error mail is HTML with local variables; ours is enough
 
 # A worker silent this long is taken for dead, and its jobs are given to another.
 STALLED_SECONDS = 60

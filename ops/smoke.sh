@@ -2,7 +2,7 @@
 # Smoke test of the container stack (the "done when" of task S4). Uses throwaway secrets and its own
 # compose project, and removes both. Needs ports 80 and 443 free, no ops/app.env, and the images:
 #   docker build -t local/web:dev -f ops/web.Dockerfile .
-#   docker build -t local/db:18.7-1 ops/db
+#   docker build -t local/db:18.7-2 ops/db
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -66,7 +66,10 @@ dc exec -T web sh -c 'echo smoke >/app/media/smoke.txt'
 [ "$(dc exec -T worker cat /app/media/smoke.txt)" = smoke ]
 [ "$(dc exec -T worker-bulk cat /app/media/smoke.txt)" = smoke ]
 
-step "barman's cloud tools run in the database container"
-dc exec -T db barman-cloud-wal-archive --version
+step "restore.sh and barman's cloud tools run in the database container"
+dc exec -T db sh -c 'command -v restore.sh' >/dev/null
+for tool in wal-archive wal-restore check-wal-archive backup backup-list backup-delete restore; do
+  dc exec -T db "barman-cloud-$tool" --help >/dev/null
+done
 
 echo "smoke test passed"

@@ -22,4 +22,8 @@ ALLAUTH_TRUSTED_PROXY_COUNT = 1  # Caddy
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+    "dbbackup": {
+        "BACKEND": "storages.backends.gcloud.GoogleCloudStorage",
+        "OPTIONS": {"bucket_name": DUMP_BUCKET},
+    },
 }
