@@ -120,6 +120,10 @@ TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
 USE_I18N = True
 USE_TZ = True
 
+# A worker silent this long is taken for dead, and its jobs are given to another.
+STALLED_SECONDS = 60
+HEARTBEAT_URL = env("HEARTBEAT_URL")  # optional; fetched after each heartbeat
+
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_ROOT = BASE_DIR / "media"  # uploads; no URL serves it

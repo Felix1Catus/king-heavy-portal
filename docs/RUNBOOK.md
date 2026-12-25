@@ -10,7 +10,12 @@ export UV_ENV_FILE=.env.local
 uv run python manage.py migrate
 uv run python manage.py createsuperuser
 uv run python manage.py runserver
+# Background jobs, each in its own terminal (with UV_ENV_FILE set):
+uv run python manage.py procrastinate worker --name=rt --queues=alerts,default --concurrency=4
+uv run python manage.py procrastinate worker --name=bulk --queues=bulk --concurrency=1
 ```
+`/healthz/web` says whether the web process reaches the database; `/healthz` also wants a heartbeat
+from both workers in the last 3 minutes.
 
 ## Tests and checks (what CI runs)
 ```bash

@@ -50,6 +50,9 @@ step "/healthz/web and a static file answer 200"
 [ "$(fetch https://localhost/healthz/web)" = ok ]
 fetch --output /dev/null https://localhost/static/admin/css/base.css
 
+step "/healthz answers 200 once both workers have written a heartbeat"
+[ "$(fetch https://localhost/healthz)" = ok ]
+
 step "both workers stay up"
 sleep 20
 for service in worker worker-bulk; do

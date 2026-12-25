@@ -124,3 +124,18 @@ and the counter's upsert statement. `RateSlot` comes with task D6 and `Secret` w
 **Tested:** also full-width digits and reserved email domains. The toll-free, premium, Canadian and UK
 numbers in the `textable` table are from ranges reserved for fiction; nothing can send to them.
 **Not tested:** real Towbook cells (task A21 and errand X4).
+
+### A3: job foundation
+| done when | proof | result |
+|---|---|---|
+| `scheduled_at` shows 60, 300, 1800, 7200 s | `tests/db/test_jobs.py::test_transient_failures_climb_the_ladder_then_stop` | passed |
+| a killed worker's job reruns | `tests/failure/test_worker.py::test_a_killed_workers_job_runs_again` (SIGKILL of a real worker process) | passed |
+| `/healthz` 503 when a heartbeat is over 180 s old | `test_healthz_needs_both_workers` | passed |
+| periodic tasks take `timestamp` | `test_every_periodic_task_takes_a_timestamp`, `test_real_workers_write_both_heartbeats` | passed |
+| a rollback inside a task run by `run_jobs` leaves no job | `test_a_rollback_inside_a_task_run_by_run_jobs_leaves_no_job` | passed |
+
+**Tested:** the same rollback in a real worker process (`test_a_rollback_in_a_real_worker_leaves_no_job`,
+which also shows that a plain `.defer()` there survives the rollback); a taken `queueing_lock` leaves the
+caller's transaction usable; the heartbeat pings `HEARTBEAT_URL` and survives it being down.
+**Not tested:** `ops/smoke.sh` has a new `/healthz` step that has not run (no real images can be built
+here). The rescue after a real outage of more than a few seconds, and on a server.
