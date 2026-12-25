@@ -252,3 +252,25 @@ are missing, builds only missing images, empties `/tmp/ops` first); actionlint 1
 **Not tested:** the workflow on GitHub; Google's sign-in, `gcloud compute ssh`/`scp` through IAP and
 their flags; building the real images; an e2-small.
 
+### A11: continuous backup and monitoring
+`ops/backup.sh`, `ops/systemd/portal-backup.{service,timer}`, the `core.backup` task, `/healthz/backup`,
+`manage.py heartbeat`, `ops/gcp.md` sections 7 and 9. **Nothing was run against Google Cloud, so the
+task stays open.** "Rehearsal" below: the real `compose.yaml` and scripts with stand-in images and a
+local storage emulator (fake-gcs-server, plus a small shim for the XML multipart upload that Barman
+uses and the emulator lacks).
+
+| done when | proof | result |
+|---|---|---|
+| `barman-cloud-check-wal-archive` first | rehearsal, as written in `ops/gcp.md` section 9 | passed on the emulator; **open** on Cloud Storage |
+| WAL within 5 min | rehearsal: in the bucket 295 s after a write, no manual switch | passed on the emulator; **open** |
+| base backup listed | rehearsal: one from `backup.sh`, one from the next release | passed on the emulator; **open** |
+| forced archive failure gives 503 and an alert email | `tests/db/test_backup.py`; rehearsal: bucket stopped, 503 after about 2 min with the reason logged, 200 about 10 s after it returned | 503 passed; **the alert email is open** (Google uptime check) |
+| one dump decrypts with the offline private key | `test_the_dump_is_encrypted_to_the_owners_key`; rehearsal: the worker's dump, unreadable for the server, `PGDMP` with a throwaway private key | passed with a test key; **open** with the owner's (errand X10) |
+| a deploy without an executable `backup.sh` fails | `test_without_a_backup_nothing_is_released` | passed |
+
+**Tested:** also every reason `/healthz/backup` can fail; no database; `backup.sh`'s order, a failed
+step leaving no heartbeat, a missing bucket; `install.sh` installing the timer (stand-in `systemctl`);
+`systemd-analyze verify` on the units and the timer's calendar line.
+**Not tested:** Cloud Storage and its permissions; the real images (the stand-ins have no apt packages);
+the timer firing under systemd; `barman-cloud-backup-delete` removing anything (no backup is 30 days
+old); the 90-day lifecycle rule; uptime checks and alert policies; CI's new client-tools step.

@@ -37,6 +37,9 @@ done
 for role in artifactregistry.reader secretmanager.secretAccessor logging.logWriter; do
   gcloud projects add-iam-policy-binding "$P" --member="$VM" --role="roles/$role" --condition=None
 done
+# Nightly dumps are deleted after 90 days (and can be recovered for 30 more).
+echo '{"rule": [{"action": {"type": "Delete"}, "condition": {"age": 90}}]}' >/tmp/dumps-lifecycle.json
+gcloud storage buckets update "gs://$B-dumps" --lifecycle-file=/tmp/dumps-lifecycle.json
 ```
 
 ## 2. Secrets
@@ -103,8 +106,9 @@ IMAGE=us-east1-docker.pkg.dev/your-project-id/portal
 PORTAL_HOST=portal.example.com
 BACKUP_BUCKET=your-project-id-portal
 BACKUP_SERVER=portal
-PG_ARCHIVE_MODE=on
+PG_ARCHIVE_MODE=off
 ```
+Archiving stays `off` until section 9 has checked the bucket.
 `sudo nano /opt/portal/app.env` (read by the app). Providers stay `fake` and test mode stays forced
 until each is switched on in turn; `FORCE_TEST_MODE=0` is set only once the owner has approved the
 first real message.
@@ -120,6 +124,9 @@ ALLOWED_HOSTS=portal.example.com,127.0.0.1
 PROVIDER_SMS=fake
 PROVIDER_EMAIL=fake
 FORCE_TEST_MODE=1
+BACKUP_CHECK=1
+DUMP_BUCKET=your-project-id-portal-dumps
+BACKUP_GPG_RECIPIENT=the-fingerprint-from-section-7
 ```
 
 ### The secret files
@@ -184,7 +191,22 @@ gcloud artifacts repositories set-cleanup-policies portal --location=us-east1 \
   --policy=/tmp/cleanup.json --dry-run
 ```
 
-## 7. First release
+## 7. The backup key, before the first release (errand X10)
+The server encrypts each nightly dump to this key and cannot read it back. Make it on the owner's
+laptop, never on the server, and give it a passphrase:
+```bash
+gpg --quick-generate-key "Portal backups <owner@example.com>" default default never
+gpg --with-colons --list-keys "Portal backups" | awk -F: '/^fpr:/{print $10; exit}'  # the fingerprint
+gpg --armor --export "Portal backups" >ops/backup-public.asc                # commit this file
+gpg --armor --export-secret-keys "Portal backups" >portal-backup-PRIVATE.asc # never commit this one
+```
+`never` matters: gpg would otherwise let the key expire after about three years, and from that day no
+dump could be made. Keep `portal-backup-PRIVATE.asc` and the passphrase in two places away from the
+server (password manager, a drive in a safe), then delete the loose file. Without them the dumps
+cannot be read. Commit `ops/backup-public.asc` to `main` (the image imports it) and put the
+fingerprint in `app.env` as `BACKUP_GPG_RECIPIENT`.
+
+## 8. First release
 Run the `deploy` workflow (RUNBOOK, "Release and roll back"). Then, on the machine, make the owner's
 login:
 ```bash
@@ -192,3 +214,55 @@ cd /opt/portal
 sudo docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env \
   run --rm web python manage.py createsuperuser
 ```
+
+## 9. Turn the backups on, right after the first release
+On the machine:
+```bash
+cd /opt/portal
+dc() { sudo docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env "$@"; }
+B=$(sed -n 's/^BACKUP_BUCKET=//p' .env)
+# Once, before anything is archived: it fails if the destination already holds another server's WAL.
+dc run --rm --no-deps -u postgres --entrypoint barman-cloud-check-wal-archive db \
+  --cloud-provider google-cloud-storage "gs://$B/pg" portal
+sudo sed -i 's/^PG_ARCHIVE_MODE=off/PG_ARCHIVE_MODE=on/' .env
+dc up -d --wait db
+sudo systemctl start portal-backup.service   # the first base backup; it must end without an error
+dc exec -u postgres db barman-cloud-backup-list --cloud-provider google-cloud-storage "gs://$B/pg" portal
+dc run --rm web python manage.py dbbackup --encrypt --noinput   # the first dump
+```
+Ten minutes later, all of these are true:
+```bash
+dc exec -T -u postgres db psql -Atc "select last_archived_time, last_failed_time from pg_stat_archiver"
+systemctl list-timers portal-backup.timer    # next run 03:30 America/New_York
+curl -s "https://$(sed -n 's/^PORTAL_HOST=//p' .env)/healthz/backup"; echo   # ok
+```
+On the laptop, open the dump with the private key, then delete both files:
+```bash
+gcloud storage ls -l "gs://$B-dumps"
+gcloud storage cp "gs://$B-dumps/NAME.psql.bin.gpg" dump.gpg
+gpg --decrypt dump.gpg >dump.bin && head -c 5 dump.bin; echo    # PGDMP
+rm dump.gpg dump.bin
+```
+
+### Watching from outside, and one test of the alarm
+From the laptop:
+```bash
+gcloud monitoring uptime create portal-health --resource-type=uptime-url \
+  --resource-labels=host="$HOST",project_id="$P" --protocol=https --path=/healthz --period=5
+gcloud monitoring uptime create portal-health-backup --resource-type=uptime-url \
+  --resource-labels=host="$HOST",project_id="$P" --protocol=https --path=/healthz/backup --period=5
+```
+In the console (Monitoring > Uptime checks) add an alert policy to each, with an email channel to the
+owner. Google sends these itself, so they arrive when the portal or its mail provider is down.
+
+Then break archiving once, on the machine, to see the email come:
+```bash
+sudo cp .env .env.good
+sudo sed -i 's/^BACKUP_BUCKET=.*/BACKUP_BUCKET=no-such-bucket-portal-test/' .env
+dc up -d --wait db
+dc exec -T -u postgres db psql -c "select pg_logical_emit_message(true, 'test', 'x'); select pg_switch_wal()"
+# Within a few minutes /healthz/backup says fail and the alert email arrives. Then put it back:
+sudo mv .env.good .env
+dc up -d --wait db
+```
+The WAL written meanwhile is sent once the bucket is right again.

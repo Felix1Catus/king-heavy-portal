@@ -16,6 +16,7 @@ def not_offered(request):
 urlpatterns = [
     path("healthz", core.healthz, name="healthz"),
     path("healthz/web", core.healthz_web, name="healthz_web"),
+    path("healthz/backup", core.healthz_backup, name="healthz_backup"),
     # A person's address is their sign-in name: an Admin changes it on the user screen. allauth's
     # page for adding and swapping addresses would let anyone do it, so it is not offered.
     path("accounts/email/", not_offered, name="account_email"),

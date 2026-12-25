@@ -5,7 +5,7 @@ FROM postgres:18.7-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-venv python3-dev libpq-dev gcc ca-certificates \
  && python3 -m venv /opt/barman \
- && /opt/barman/bin/pip install --no-cache-dir 'barman[google]==3.21.0' \
+ && /opt/barman/bin/pip install --no-cache-dir 'barman[cloud,google]==3.21.0' \
  && ln -s /opt/barman/bin/barman-cloud-* /usr/local/bin/ \
  && apt-get purge -y gcc python3-dev \
  && rm -rf /var/lib/apt/lists/*

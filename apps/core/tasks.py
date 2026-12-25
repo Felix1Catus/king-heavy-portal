@@ -1,9 +1,11 @@
-"""Housekeeping jobs: one heartbeat per queue, and giving back a dead worker's jobs."""
+"""Housekeeping jobs: a heartbeat per queue, a dead worker's jobs given back, the nightly dump."""
 
 import logging
 import urllib.request
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
@@ -42,3 +44,14 @@ async def rescue_stalled(context, timestamp: int):
     manager = context.app.job_manager
     for job in await manager.get_stalled_jobs(seconds_since_heartbeat=settings.STALLED_SECONDS):
         await manager.retry_job(job)
+
+
+@app.periodic(cron="0 7 * * *")  # 02:00 or 03:00 in Jacksonville: the business is closed
+@app.task(name="core.backup", queueing_lock="backup")
+def backup(timestamp: int):
+    """The nightly dump, encrypted to the owner's public key, into DUMP_BUCKET (platform.md 8)."""
+    if not settings.DUMP_BUCKET:
+        return  # a laptop or a drill: there is nowhere to put it
+    if not settings.DBBACKUP_GPG_RECIPIENT:
+        raise ImproperlyConfigured("BACKUP_GPG_RECIPIENT is not set: no dump is stored unencrypted")
+    call_command("dbbackup", "--encrypt", "--noinput")

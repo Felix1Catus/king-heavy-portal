@@ -15,3 +15,9 @@ for item in "$src"/*; do
 done
 chmod 755 "$dest"/*.sh
 "$dest"/deploy.sh "$tag"
+
+# The daily base backup, once the release is up.
+units=${UNIT_DIR:-/etc/systemd/system}
+cp "$dest"/systemd/portal-backup.service "$dest"/systemd/portal-backup.timer "$units"/
+systemctl daemon-reload
+systemctl enable --now portal-backup.timer

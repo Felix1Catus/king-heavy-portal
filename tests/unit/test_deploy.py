@@ -48,8 +48,12 @@ def server(tmp_path, stubs):
     return directory
 
 
-def released(server, tag):
+def released(server, tag, backup_sh="exit 0"):
+    """A server running `tag`, with the backup.sh that release left there."""
     (server / "release.env").write_text(f"TAG={tag}\n")
+    script = server / "backup.sh"
+    script.write_text(f'#!/usr/bin/env bash\necho "backup.sh" >>"$STUB_LOG"\n{backup_sh}\n')
+    script.chmod(0o755)
 
 
 def deploy(stubs, tag="new", **env):
@@ -117,10 +121,22 @@ def test_a_first_release_that_fails_is_not_kept_as_a_release(stubs, server):
     assert not (server / "release.env").exists()
 
 
-def test_a_second_release_passes_before_there_is_a_backup_script(stubs, server):
+def test_a_later_release_takes_a_base_backup_before_anything_else(stubs, server):
     released(server, "old")
-    assert not (server / "backup.sh").exists()
     assert deploy(stubs).returncode == 0
+    assert stubs.calls[0] == "backup.sh"
+
+
+@pytest.mark.parametrize("how", ["missing", "not executable", "failing"])
+def test_without_a_backup_nothing_is_released(stubs, server, how):
+    released(server, "old", backup_sh="exit 1" if how == "failing" else "exit 0")
+    if how == "missing":
+        (server / "backup.sh").unlink()
+    if how == "not executable":
+        (server / "backup.sh").chmod(0o644)
+    assert deploy(stubs).returncode != 0
+    assert (server / "release.env").read_text() == "TAG=old\n"
+    assert not [call for call in stubs.calls if call.startswith("docker")]
 
 
 def checkout(tmp_path):
@@ -128,9 +144,23 @@ def checkout(tmp_path):
     return Path(shutil.copytree(OPS, tmp_path / "tmp-ops"))
 
 
-def test_install_copies_the_release_and_keeps_the_servers_own_files(stubs, server, tmp_path):
+@pytest.fixture
+def systemd(tmp_path, stubs):
+    """Where install.sh puts the timer, and a systemctl that only records."""
+    units = tmp_path / "units"
+    units.mkdir()
+    stubs.env["UNIT_DIR"] = str(units)
+    stubs.add("systemctl")
+    return units
+
+
+def test_install_copies_the_release_and_keeps_the_servers_own_files(
+    stubs, server, tmp_path, systemd
+):
     source = checkout(tmp_path)
     released(server, "old")
+    # The release installs its own backup.sh; the one there before is the running release's.
+    (source / "backup.sh").write_text('#!/usr/bin/env bash\necho "new backup.sh" >>"$STUB_LOG"\n')
     (source / ".env").write_text("BACKUP_BUCKET=laptop\n")
     (source / "app.env").write_text("PROVIDER_SMS=live\n")
     (source / "release.env").write_text("TAG=laptop\n")
@@ -147,8 +177,17 @@ def test_install_copies_the_release_and_keeps_the_servers_own_files(stubs, serve
     assert (server / ".env").read_text() == "BACKUP_BUCKET=server-bucket\n"
     assert (server / "app.env").read_text() == "PROVIDER_SMS=fake\n"
     assert (server / "release.env").read_text() == "TAG=new\n"
-    for script in ("deploy.sh", "install.sh"):
+    for script in ("deploy.sh", "install.sh", "backup.sh"):
         assert (server / script).stat().st_mode & 0o111
+    assert "new backup.sh" in stubs.calls
+    assert sorted(unit.name for unit in systemd.iterdir()) == [
+        "portal-backup.service",
+        "portal-backup.timer",
+    ]
+    assert stubs.calls[-2:] == [
+        "systemctl daemon-reload",
+        "systemctl enable --now portal-backup.timer",
+    ]
 
     (source / "Caddyfile").write_text("changed again\n")  # a second release
     assert stubs.run(source / "install.sh", "newer").returncode == 0

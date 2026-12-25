@@ -49,6 +49,12 @@ jobs:
           PUBLIC_BASE_URL: https://portal.example.com
           ALLOWED_HOSTS: portal.example.com,127.0.0.1
         run: uv run python manage.py check --deploy --fail-level WARNING --settings=config.settings.prod
+      # The runner has PostgreSQL 16 tools, which cannot dump 18: the nightly dump test needs 18.
+      - name: PostgreSQL 18 client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Unit and database tests
         run: uv run pytest -m "not browser"
       - name: Install browsers

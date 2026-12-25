@@ -1,0 +1,8 @@
+[Unit]
+Description=Portal base backup
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/portal/backup.sh

@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "allauth.mfa",
     "auditlog",
     "procrastinate.contrib.django",
+    "dbbackup",
     "apps.core",
     "apps.accounts",
     "apps.contacts",
@@ -198,6 +199,14 @@ UNFOLD = {
     "SITE_URL": None,  # no public site to "view"
     "ENVIRONMENT": "apps.core.admin.environment",
 }
+
+# Backups (platform.md sections 8 and 9). The server sets these; elsewhere nothing is dumped.
+BACKUP_CHECK = env("BACKUP_CHECK") == "1"  # turns /healthz/backup on
+DUMP_BUCKET = env("DUMP_BUCKET")
+DBBACKUP_GPG_RECIPIENT = env("BACKUP_GPG_RECIPIENT")  # the owner's public key, in the image
+DBBACKUP_GPG_ALWAYS_TRUST = True
+DBBACKUP_HOSTNAME = "portal"  # in the file name, instead of the container's random one
+DBBACKUP_SEND_EMAIL = False  # its own error mail is HTML with local variables; ours is enough
 
 # A worker silent this long is taken for dead, and its jobs are given to another.
 STALLED_SECONDS = 60

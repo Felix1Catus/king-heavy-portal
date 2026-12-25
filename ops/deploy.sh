@@ -6,7 +6,8 @@ cd "${PORTAL_DIR:-/opt/portal}"
 new=$1
 dc() { docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env "$@"; }
 old=$(sed -n 's/^TAG=//p' release.env 2>/dev/null || true)
-[ -z "$old" ] || [ ! -x ./backup.sh ] || ./backup.sh # task A11 drops the middle test
+# A base backup of the running release first; without one, or without backup.sh, nothing changes.
+[ -z "$old" ] || ./backup.sh
 
 restore() {
   [ "$BASH_SUBSHELL" = 0 ] || return 0 # once, from the script itself

@@ -110,3 +110,25 @@ to show and is refused: run CI on it again from a branch.
 **After a release:** `/opt/portal/memory.log` records each container's memory use.
 
 A Procrastinate upgrade has migrations marked `pre` and `post`: stop `web` and both workers for it.
+
+## Backups
+| What | When | Where | Kept |
+|---|---|---|---|
+| WAL: every change | continuously, at most 5 minutes behind | `gs://PROJECT-portal/pg` | 30 days of point-in-time |
+| base backup | 03:30 Jacksonville (`portal-backup.timer`) and before every release | same | 30 days |
+| dump, encrypted to the owner's key | 07:00 UTC (the worker) | `gs://PROJECT-portal-dumps` | 90 days |
+
+`https://<portal>/healthz/backup` answers only `ok` or `fail`; Google's uptime check mails the owner on
+`fail`. The reason is in the web log: `dc logs web | grep healthz/backup` (`dc` as in `ops/gcp.md`
+section 9).
+
+| The log says | Do |
+|---|---|
+| the last attempt to archive WAL failed, or no WAL archived in 20 minutes | `dc logs db` for `barman-cloud-wal-archive`: bucket name, permissions. Nothing is lost while it fails, but the WAL piles up on the disk until it works again |
+| no base backup in 26 hours | `journalctl -u portal-backup`, then `sudo systemctl start portal-backup.service` |
+| the disk is over 85% full | `df -h`, `docker system df` |
+
+A release takes a base backup first and stops, changing nothing, if that fails. A failed nightly dump
+is an error mail to `ADMIN_EMAILS` and does not show in `/healthz/backup`: the monthly drill also
+looks at the newest file in the dumps bucket. Do not create tables or other objects in the `portal`
+database as the `postgres` superuser: the dump runs as `portal` and would fail on them.

@@ -54,6 +54,8 @@ def admin_model(path, app_model, obj, *, view, add, delete):
 ROWS = {
     "healthz": ("/healthz", EVERYONE),
     "healthz_web": ("/healthz/web", EVERYONE),
+    # 503 for everyone here: BACKUP_CHECK is off outside the server.
+    "healthz_backup": ("/healthz/backup", ("503",) * 5),
     # allauth
     "account_login": ("/accounts/login/", VISITORS),
     "account_logout": ("/accounts/logout/", SIGNED_IN),

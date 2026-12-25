@@ -67,6 +67,8 @@ dc exec -T web sh -c 'echo smoke >/app/media/smoke.txt'
 [ "$(dc exec -T worker-bulk cat /app/media/smoke.txt)" = smoke ]
 
 step "barman's cloud tools run in the database container"
-dc exec -T db barman-cloud-wal-archive --version
+for tool in wal-archive wal-restore check-wal-archive backup backup-list backup-delete restore; do
+  dc exec -T db "barman-cloud-$tool" --help >/dev/null
+done
 
 echo "smoke test passed"
