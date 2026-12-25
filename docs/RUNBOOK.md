@@ -8,6 +8,7 @@ docker run -d --name portal-pg -e POSTGRES_USER=portal -e POSTGRES_PASSWORD=dev 
 printf 'DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal\nDJANGO_SECRET_KEY=local-only\nPROVIDER_SMS=fake\nPROVIDER_EMAIL=fake\nFORCE_TEST_MODE=1\n' > .env.local
 export UV_ENV_FILE=.env.local
 uv run python manage.py migrate
+uv run python manage.py createcachetable
 uv run python manage.py createsuperuser
 uv run python manage.py runserver
 # Background jobs, each in its own terminal (with UV_ENV_FILE set):
@@ -16,6 +17,16 @@ uv run python manage.py procrastinate worker --name=bulk --queues=bulk --concurr
 ```
 `/healthz/web` says whether the web process reaches the database; `/healthz` also wants a heartbeat
 from both workers in the last 3 minutes.
+
+## People and sign-in
+- The owner is the superuser made with `createsuperuser`. Everyone else is added by the owner or an
+  Admin under Users, with one of the roles Admin, Manager or Staff.
+- The owner, Admins and Managers set up an authenticator app at their first sign-in; the page also
+  gives recovery codes to keep.
+- Lost phone: the owner deletes that person's entry under Authenticators. If the owner has lost both
+  the phone and the codes, on the server:
+  `manage.py shell -c "from allauth.mfa.models import Authenticator as A; A.objects.filter(user__email='owner@example.com').delete()"`
+- Forgotten password, until mail works (task A8): `manage.py changepassword someone@example.com`.
 
 ## Tests and checks (what CI runs)
 ```bash

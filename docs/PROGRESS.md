@@ -139,3 +139,20 @@ which also shows that a plain `.defer()` there survives the rollback); a taken `
 caller's transaction usable; the heartbeat pings `HEARTBEAT_URL` and survives it being down.
 **Not tested:** `ops/smoke.sh` has a new `/healthz` step that has not run (no real images can be built
 here). The rescue after a real outage of more than a few seconds, and on a server.
+
+### A4: roles, login, lockout, second code
+| done when | proof | result |
+|---|---|---|
+| owner, Admin or Manager without TOTP reaches enrolment and finishes it, no loop, also with an unverified `EmailAddress` row | `tests/db/test_login.py::test_without_a_second_code_login_leads_to_setting_one_up`; in Chromium `tests/browser/test_sign_in.py` | passed |
+| repeated bad logins lock out | `test_repeated_bad_passwords_lock_the_account_out` | passed |
+| signup is closed | `test_signup_is_closed` | passed |
+| an Admin posting `is_superuser`, `user_permissions` or `disable_test_mode` changes nothing | `tests/db/test_user_admin.py::test_an_admin_cannot_grant_ownership_or_a_permission`, `..._cannot_add_an_owner`, `..._cannot_change_what_a_role_may_do` | passed |
+| an Admin changing the owner or the owner's password changes nothing | `test_an_admin_cannot_change_the_owner_or_their_password` | passed |
+
+**Tested:** the groups against the role table (`tests/db/test_role_groups.py`); only the three roles are
+offered; no user deletion; authenticator and email records are the owner's alone; the admin has no
+password form of its own; with TOTP set up, the password alone does not sign in; sign-in, enrolment and
+adding a user in Chromium under both CSP policies with no violation.
+**Not tested:** WebKit and real phones; a real authenticator app (codes are computed in the test); the
+per-IP login limit behind Caddy; password reset (no mail until A8). allauth's pages are unstyled.
+Chromium logs that Django's admin script uses the refused `unload` event; the test ignores that message.

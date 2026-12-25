@@ -7,29 +7,11 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
-from apps.accounts.models import User
 from apps.core import csp
 
 pytestmark = pytest.mark.browser
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
-WATCH = """
-window.violations = [];
-document.addEventListener('securitypolicyviolation',
-  (e) => window.violations.push(`${e.effectiveDirective} ${e.blockedURI}`));
-"""
-
-
-@pytest.fixture
-def errors(page):
-    """Page errors and console errors; violations are recorded in the page by WATCH."""
-    found = []
-    page.on("pageerror", lambda error: found.append(str(error)))
-    page.on("console", lambda m: found.append(m.text) if m.type == "error" else None)
-    page.add_init_script(WATCH)
-    # The admin links no icon; the browser's own guess would log a 404 that is not ours to test.
-    page.route("**/favicon.ico", lambda route: route.fulfill(status=204))
-    return found
 
 
 def state(page):
@@ -123,16 +105,3 @@ def test_vue_flow_draws_drags_and_connects_under_the_strict_policy(
     page.evaluate("document.querySelector('#state').setAttribute('style', 'color: red')")
     page.wait_for_function("() => window.violations.length > 0")
     assert page.evaluate("window.violations[0]").startswith("style-src")
-
-
-def test_admin_pages_work_under_their_policy(page, live_server, errors):
-    User.objects.create_superuser("owner@example.com", "a-long-test-password")
-    response = page.goto(f"{live_server.url}/admin/login/")
-    assert response.headers["content-security-policy"] == csp.ADMIN
-    assert page.evaluate("window.violations") == []
-    page.fill("#id_username", "owner@example.com")
-    page.fill("#id_password", "a-long-test-password")
-    page.click("input[type=submit]")
-    expect(page).to_have_url(f"{live_server.url}/admin/")
-    assert page.evaluate("window.violations") == []
-    assert errors == []

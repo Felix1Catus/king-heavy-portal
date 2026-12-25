@@ -1,0 +1,48 @@
+"""The three roles of the implementation plan, as Django groups (backend.md sections 2 and 7).
+
+Each later task that adds a model adds that model's permissions here. `disable_test_mode` is never
+listed: only the owner, a superuser, turns test mode off or changes the test list.
+"""
+
+from django.contrib.auth.models import Group, Permission
+from django.db.models import Q
+
+ADMIN, MANAGER, STAFF = "Admin", "Manager", "Staff"
+ROLE_NAMES = (ADMIN, MANAGER, STAFF)
+
+_MANAGER = ["accounts.run_import", "accounts.send_campaign", "accounts.publish_flow"]
+
+PERMISSIONS = {
+    ADMIN: [
+        *_MANAGER,
+        "accounts.manage_settings",
+        "accounts.manage_secrets",
+        "accounts.custom_recipient",
+        "accounts.view_user",
+        "accounts.add_user",
+        "accounts.change_user",
+        "auth.view_group",
+    ],
+    MANAGER: _MANAGER,
+    STAFF: [],
+}
+
+
+def sync_roles(using, **kwargs):
+    """post_migrate receiver: each role's group holds exactly its listed permissions.
+
+    Custom permissions do not exist while migrations run. The signal fires once per app, so the
+    last call is the one that finds every permission.
+    """
+    for name, codes in PERMISSIONS.items():
+        group, _ = Group.objects.db_manager(using).get_or_create(name=name)
+        wanted = Q(pk__in=[])
+        for code in codes:
+            app_label, codename = code.split(".")
+            wanted |= Q(content_type__app_label=app_label, codename=codename)
+        group.permissions.set(Permission.objects.using(using).filter(wanted))
+
+
+def needs_second_code(user):
+    """The owner, Admins and Managers must have an authenticator app."""
+    return user.is_superuser or user.groups.filter(name__in=(ADMIN, MANAGER)).exists()

@@ -1,10 +1,20 @@
-"""Shared fixtures: an empty job queue, and running the jobs a test deferred."""
+"""Shared fixtures: the job queue, and signed-in users."""
 
+import time
 from unittest import mock
 
 import pytest
+from allauth.mfa.totp.internal.auth import (
+    TOTP,
+    format_hotp_value,
+    generate_totp_secret,
+    hotp_value,
+)
+from django.contrib.auth.models import Group
 from django.db import connection
 from procrastinate.contrib.django import app
+
+from apps.accounts.models import User
 
 
 # A flush skips Procrastinate's tables and drops rows that migrations seeded, hence both.
@@ -32,3 +42,45 @@ def run_jobs(clean_queue):
             worker_app.run_worker(wait=False, install_signal_handlers=False, listen_notify=False)
 
     return run
+
+
+PASSWORD = "correct-horse-battery-staple"
+
+
+@pytest.fixture
+def make_user(db):
+    """make_user("owner" | "Admin" | "Manager" | "Staff") with password PASSWORD."""
+
+    def make(role, email=None):
+        email = email or f"{role.lower()}@example.com"
+        if role == "owner":
+            return User.objects.create_superuser(email, PASSWORD)
+        user = User.objects.create_user(email, PASSWORD, is_staff=True)
+        user.groups.add(Group.objects.get(name=role))
+        return user
+
+    return make
+
+
+def enrol(user):
+    """Give `user` an authenticator app; returns its secret."""
+    secret = generate_totp_secret()
+    TOTP.activate(user, secret)
+    return secret
+
+
+def totp_code(secret):
+    return format_hotp_value(hotp_value(secret, int(time.time()) // 30))
+
+
+@pytest.fixture
+def sign_in(client, make_user):
+    """sign_in(role): a test client logged in as that role, second code already set up."""
+
+    def sign(role, email=None):
+        user = make_user(role, email)
+        enrol(user)
+        client.force_login(user)
+        return user
+
+    return sign
