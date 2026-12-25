@@ -1,0 +1,74 @@
+"""The pages django-allauth draws (sign-in, two-factor, password, sign-out): styled by one static
+file under the strict policy, on a desk screen and on a phone, with their forms still working.
+"""
+
+import pytest
+from django.core.cache import cache
+from playwright.sync_api import expect
+
+from apps.accounts.models import User
+from apps.core import csp
+from tests.conftest import totp_code
+
+pytestmark = pytest.mark.browser
+
+PASSWORD = "a-long-test-password"
+SCREENS = {"desk": {"width": 1280, "height": 800}, "phone": {"width": 360, "height": 740}}
+
+
+@pytest.mark.parametrize("screen", SCREENS)
+def test_the_sign_in_pages_are_styled_and_still_work(page, live_server, errors, screen):
+    cache.clear()
+    User.objects.create_superuser("owner@example.com", PASSWORD)
+    page.set_viewport_size(SCREENS[screen])
+
+    def visit(path):
+        response = page.goto(f"{live_server.url}{path}")
+        assert response.headers["content-security-policy"] == csp.STRICT
+
+    def sound(heading):
+        expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+        page.wait_for_load_state("load")  # a click returns before the stylesheet has arrived
+        assert page.evaluate("window.violations") == []
+        # The stylesheet arrived and applies, and nothing is wider than the screen.
+        card = "getComputedStyle(document.querySelector('main')).borderTopStyle"
+        assert page.evaluate(card) == "solid"
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+    def submit(button, **fields):
+        for name, value in fields.items():
+            page.fill(f"input[name={name}]", value)
+        page.get_by_role("button", name=button, exact=True).click()
+
+    visit("/accounts/password/reset/")
+    sound("Password Reset")
+    visit("/accounts/login/")
+    sound("Sign In")
+    submit("Sign In", login="owner@example.com", password=PASSWORD)
+
+    # Setting up the authenticator app: the password once more, then the code.
+    sound("Confirm Access")
+    submit("Confirm", password=PASSWORD)
+    sound("Activate Authenticator App")
+    assert page.locator("main img").evaluate("image => image.naturalWidth > 0")
+    # A phone cannot scan its own screen: the whole secret is in sight, to be typed or copied.
+    field = page.locator("#authenticator_secret")
+    assert field.evaluate("input => input.scrollWidth <= input.clientWidth")
+    secret = field.input_value()
+    submit("Activate", code=totp_code(secret))
+    sound("Recovery Codes")
+
+    page.get_by_role("link", name="Sign Out").click()
+    sound("Sign Out")
+    submit("Sign Out")
+
+    sound("Sign In")
+    submit("Sign In", login="owner@example.com", password=PASSWORD)
+    sound("Two-Factor Authentication")
+    cache.clear()  # a code is taken once, and this may be the half minute it was enrolled in
+    submit("Sign In", code=totp_code(secret))
+    expect(page).to_have_url(f"{live_server.url}/admin/")
+
+    visit("/accounts/password/change/")
+    sound("Change Password")
+    assert errors == []

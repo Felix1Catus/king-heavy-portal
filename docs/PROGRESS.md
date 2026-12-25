@@ -154,8 +154,11 @@ offered; no user deletion; authenticator and email records are the owner's alone
 password form of its own; with TOTP set up, the password alone does not sign in; sign-in, enrolment and
 adding a user in Chromium under both CSP policies with no violation.
 **Not tested:** WebKit and real phones; a real authenticator app (codes are computed in the test); the
-per-IP login limit behind Caddy; password reset (no mail until A8). allauth's pages are unstyled.
+per-IP login limit behind Caddy; password reset (no mail until A8).
 Chromium logs that Django's admin script uses the refused `unload` event; the test ignores that message.
+**Since (2026-12-25):** allauth's pages have one stylesheet in the admin theme's colours
+(`apps/accounts/static/accounts/auth.css`), still under the strict policy;
+`tests/browser/test_auth_pages.py` walks them in Chromium at desk and phone width.
 
 ### A5: staff shell, activity log, failed jobs, role matrix
 | done when | proof | result |
