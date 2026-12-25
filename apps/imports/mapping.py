@@ -122,25 +122,28 @@ def _heading_row(rows):
     """Of the first 20 rows, the one that looks most like column names, or None.
 
     It holds two column names or three cells of words, and no phone number or email address. Below
-    a person's row (a phone or an email among three or more cells; fewer is a title with the
-    office's number) it must be wider than that row: headings are not below the people.
+    a person's row it must be wider than that row: headings are not below the people. A person's
+    row holds a phone or an email among three or more cells, under a row that names a column. With
+    fewer cells, or over all the names, it is the office's address.
 
     Rows with two usual names come first, then rows with one. Among equals the widest wins, then
     the earlier: a row of data can hold such words too ("Company", "Email"). Private names count
     only in a row with no usual one ("Gift Card" is data).
     """
     ranked, people = [], 0  # the most cells filled by a person's row so far
+    named = False  # has a row ranked so far named a column?
     for index, row in enumerate(rows[:HEADER_SEARCH]):
         filled = sum(map(bool, row))
         if filled <= people:
             continue  # data: not worth the time of looking for phone numbers in it
         if _has_address(row):
-            if filled > 2:
+            if filled > 2 and named:
                 people = filled
             continue
         names = sum(_usual(cell) or _private_name(cell) for cell in row)
         words = sum(any(c.isalpha() for c in cell) for cell in row)
         if names >= 2 or words >= 3:
+            named = named or names > 0
             usual = sum(map(_usual, row))
             private = 0 if usual else sum(map(_private_name, row))
             ranked.append((min(usual, 2), private, filled, -index))

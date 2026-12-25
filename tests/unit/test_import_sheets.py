@@ -58,6 +58,18 @@ def two_lines(upper, lower):
     return [upper.split("~"), lower.split("~"), *PEOPLE_ROWS]
 
 
+def under_letterhead(headings, *over, office="King Heavy Equipment~123 Main St~(904) 555-0100"):
+    """A list under the office's address line, which fills as many cells as the list is wide."""
+    return [
+        *over,
+        office.split("~"),
+        [],
+        headings.split("~"),
+        ["Ann Lee", "(904) 555-0111", "4242"],
+        ["Bo Park", "(904) 555-0112", "1111"],
+    ]
+
+
 def walk_in(at, people=30):
     """A customer list with one person without a phone on spreadsheet row `at`."""
     rows = [STORE] + [ANN] * people
@@ -270,6 +282,18 @@ Name~Phone
 Lee Roofing~
 Bo Park~(904) 555-0100
 """)),
+    # A letterhead of three or more cells with a phone, over a list no wider than it.
+    ("letterhead as wide as the list", ALL, 3, [],
+     under_letterhead("Customer Name~Phone~Email")),
+    ("letterhead over a card column", ALL, 3, ["Card Last 4"],
+     under_letterhead("Customer Name~Phone~Card Last 4")),
+    ("letterhead over a numbered phone", ALL, 3, ["DOB"],
+     under_letterhead("Customer Name~Phone 1~DOB")),
+    ("letterhead of phone and email", ALL, 3, ["Driver License #"],
+     under_letterhead("Customer Name~Phone~Driver License #",
+                      office="Phone:~(904) 555-0100~Email:~office@example.com")),
+    ("letterhead under a wordy title", ALL, 4, ["DOB"],
+     under_letterhead("Customer Name~Phone~DOB", ["Call Report", "From May", "To June"])),
     # A heading row the portal knows no name of, under two titles: still the headings, not a title.
     ("unknown headings under titles", COMMA, 3, ["Driver Lic", "DOB"], lines("""
 Call Report~From January~To February~For~Page
