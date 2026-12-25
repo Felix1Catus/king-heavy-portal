@@ -6,6 +6,7 @@ uv sync --locked
 docker run -d --name portal-pg -e POSTGRES_USER=portal -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=portal \
   -p 127.0.0.1:5432:5432 -v portal-pg18:/var/lib/postgresql postgres:18.7-trixie
 printf 'DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal\nDJANGO_SECRET_KEY=local-only\nPROVIDER_SMS=fake\nPROVIDER_EMAIL=fake\nFORCE_TEST_MODE=1\n' > .env.local
+uv run python -c 'from cryptography.fernet import Fernet; print("FIELD_ENCRYPTION_KEYS=" + Fernet.generate_key().decode())' >> .env.local
 export UV_ENV_FILE=.env.local
 uv run python manage.py migrate
 uv run python manage.py createcachetable
@@ -27,6 +28,20 @@ from both workers in the last 3 minutes.
   the phone and the codes, on the server:
   `manage.py shell -c "from allauth.mfa.models import Authenticator as A; A.objects.filter(user__email='owner@example.com').delete()"`
 - Forgotten password, until mail works (task A8): `manage.py changepassword someone@example.com`.
+
+## Provider keys
+Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key
+is never shown again. In the database each is encrypted with `FIELD_ENCRYPTION_KEYS`, which is kept
+apart from the backups, with a copy offline. Without it the saved keys cannot be read: they would
+have to be typed in again.
+
+To change the encryption key:
+1. Make one: `uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'`.
+2. Write it before the old one in `FIELD_ENCRYPTION_KEYS` (the `field_keys` secret file), with a comma
+   between them, and restart `web`, `worker` and `worker-bulk`.
+3. `manage.py rotate_secrets`. It re-encrypts all keys or, on an error, none.
+4. Take the old key out and restart again. Keep it with the offline copy for as long as a backup made
+   before step 3 is kept, or that backup's provider keys cannot be read after a restore.
 
 ## Tests and checks (what CI runs)
 ```bash

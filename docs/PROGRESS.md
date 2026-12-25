@@ -188,3 +188,15 @@ until A8** adds a mail backend. WebKit. `frame_ancestors` and the reply domain a
 chat and mail tasks check them when they use them). A settings page left open writes back what it
 showed: if a later task pauses sending by itself, saving an old page could unpause it.
 
+### A7: encrypted keys and provider connections
+| done when | proof | result |
+|---|---|---|
+| the value is never rendered or in auditlog | `tests/db/test_secrets.py::test_the_key_is_in_no_page_record_or_log` (every key page, the activity and audit logs, the logs with SQL on) | passed |
+| rotation with two keys works | `test_rotating_with_two_keys` (runs `manage.py rotate_secrets`) | passed |
+| a wrong key raises | `test_a_wrong_key_raises_and_changes_nothing` | passed |
+
+**Tested:** stored encrypted; saving and removing are logged by name only; only Admins and the owner;
+an error report from a failing key form shows no value; the pages in Chromium under the admin policy.
+**Not tested:** real provider keys (none exist here) and whether a saved key works with its provider
+(tasks X2, B14); rotation on a server; WebKit.
+

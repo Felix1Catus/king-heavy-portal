@@ -1,4 +1,4 @@
-"""The staff shell: header badge, settings and test list, logs and the background jobs."""
+"""The staff shell: header badge, settings, keys and test list, logs and the background jobs."""
 
 import logging
 
@@ -14,7 +14,7 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.html import format_html
-from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django.views.generic import FormView
 from procrastinate.contrib.django import app
 from procrastinate.contrib.django.admin import ProcrastinateJobAdmin
@@ -25,9 +25,9 @@ from unfold.views import UnfoldModelAdminViewMixin
 
 from apps.accounts.models import User
 
-from . import activity
-from .forms import TestAddressForm, TestModeForm
-from .models import ActivityEvent, SiteSettings, TestAddress
+from . import activity, secrets
+from .forms import SecretForm, TestAddressForm, TestModeForm
+from .models import ActivityEvent, Secret, SiteSettings, TestAddress
 
 logger = logging.getLogger(__name__)
 
@@ -293,6 +293,63 @@ class TestAddressAdmin(ModelAdmin):
     def delete_queryset(self, request, queryset):
         for entry in queryset:
             self._record(request, "removed", entry)
+        super().delete_queryset(request, queryset)
+
+
+@admin.register(Secret)
+class SecretAdmin(ModelAdmin):
+    """Provider connections. A key can be saved, replaced or removed, never read."""
+
+    form = SecretForm
+    list_display = ("name_shown", "saved")
+
+    def has_module_permission(self, request):
+        return request.user.has_perm("accounts.manage_secrets")
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("accounts.manage_secrets")
+
+    def has_add_permission(self, request):
+        return request.user.has_perm("accounts.manage_secrets")
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.has_perm("accounts.manage_secrets")
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.has_perm("accounts.manage_secrets")
+
+    def get_fields(self, request, obj=None):
+        return ["name", "saved", "value"] if obj else ["name", "value"]
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["name", "saved"] if obj else []
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("updated_by")
+
+    @admin.display(description="Key", ordering="name")
+    def name_shown(self, secret):
+        return secret.get_name_display()
+
+    @admin.display(description="Saved")
+    def saved(self, secret):
+        when = timezone.localtime(secret.updated_at).strftime("%Y-%m-%d %H:%M %Z")
+        return f"on {when} by {secret.updated_by or 'someone since removed'}"
+
+    @sensitive_variables()
+    def save_model(self, request, obj, form, change):
+        obj.ciphertext = secrets.encrypt(form.cleaned_data["value"])
+        obj.updated_by = request.user
+        obj.save()
+        activity.log("secret.set", request=request, obj=obj, name=obj.name)
+
+    def delete_model(self, request, obj):
+        activity.log("secret.removed", request=request, obj=obj, name=obj.name)
+        super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        for secret in queryset:
+            activity.log("secret.removed", request=request, obj=secret, name=secret.name)
         super().delete_queryset(request, queryset)
 
 

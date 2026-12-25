@@ -18,7 +18,7 @@ from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.core import jobs, tasks
-from apps.core.models import ActivityEvent, Heartbeat, SiteSettings, TestAddress
+from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from tests.conftest import enrol
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
@@ -104,6 +104,7 @@ ROWS = {
         "core/testaddress", "core_testaddress", "{entry_listed}",
         view=ADMINS, add=OWNER, delete=ADMINS,
     ),
+    **admin_model("core/secret", "core_secret", "{secret}", view=ADMINS, add=ADMINS, delete=ADMINS),
     # admin models
     "admin:auth_user_password_change": ("/admin/accounts/user/{user}/password/", ADMINS),
     **admin_model(
@@ -178,6 +179,7 @@ def things(clean_queue, make_user):
         "entry": LogEntry.objects.get_for_object(target).first().pk,
         "job": ProcrastinateJob.objects.get().pk,
         "entry_listed": listed.pk,
+        "secret": Secret.objects.create(name="turnstile_secret", ciphertext=b"x").pk,
     }
 
 

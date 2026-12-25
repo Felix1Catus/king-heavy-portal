@@ -1,4 +1,4 @@
-"""Settings, activity log, heartbeats, rate counters and the test list (backend.md section 2)."""
+"""Settings, provider keys, activity log, heartbeats, counters and the test list (backend.md 2)."""
 
 from datetime import time
 from decimal import Decimal
@@ -177,6 +177,43 @@ class SiteSettings(models.Model):
             errors["business_tz"] = "Not a time zone name, such as America/New_York."
         if errors:
             raise ValidationError(errors)
+
+
+class Secret(models.Model):
+    """A provider's key, encrypted. apps/core/secrets.py encrypts and reads it.
+
+    Never register this model with auditlog.
+    """
+
+    class Name(models.TextChoices):
+        TWILIO_ACCOUNT_SID = "twilio_account_sid", "Twilio account SID"
+        TWILIO_API_KEY_SID = "twilio_api_key_sid", "Twilio API key SID"
+        TWILIO_API_KEY_SECRET = "twilio_api_key_secret", "Twilio API key secret"
+        TWILIO_AUTH_TOKEN = "twilio_auth_token", "Twilio auth token"
+        POSTMARK_SERVER_TOKEN = "postmark_server_token", "Postmark server token"
+        TURNSTILE_SECRET = "turnstile_secret", "Turnstile secret key"
+        INTAKE_HMAC = "intake_hmac", "Website form signing key"
+        INTAKE_HMAC_PREVIOUS = "intake_hmac_previous", "Website form signing key, previous"
+
+    name = models.CharField(max_length=50, unique=True, choices=Name)
+    ciphertext = models.BinaryField()
+    updated_at = models.DateTimeField("saved at", auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        verbose_name="saved by",
+    )
+
+    class Meta:
+        verbose_name = "provider key"
+        verbose_name_plural = "provider keys"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
 
 
 class ActivityEvent(models.Model):

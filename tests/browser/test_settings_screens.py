@@ -1,4 +1,4 @@
-"""A6: the settings, test list and test mode pages work in a real browser under the admin policy."""
+"""A6, A7: settings, test list, test mode and provider keys in a real browser, admin policy."""
 
 import pytest
 from django.core.cache import cache
@@ -14,7 +14,7 @@ pytestmark = pytest.mark.browser
 PASSWORD = "a-long-test-password"
 
 
-def test_settings_test_list_and_test_mode(page, live_server, errors):
+def test_the_settings_screens_work(page, live_server, errors):
     cache.clear()
     owner = User.objects.create_superuser("owner@example.com", PASSWORD)
     secret = enrol(owner)
@@ -65,5 +65,17 @@ def test_settings_test_list_and_test_mode(page, live_server, errors):
     assert SiteSettings.load().test_mode is False
 
     open_page("testaddress/")
+    clean()
+
+    key = "made-up-key-for-this-test"
+    open_page("secret/add/")
+    page.locator("select[name=name]").select_option("turnstile_secret")
+    page.fill("input[name=value]", key)
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    page.get_by_role("link", name="Turnstile secret key").click()
+    expect(page.locator("input[name=value]")).to_have_value("")
+    assert key not in page.content()
     clean()
     assert errors == []

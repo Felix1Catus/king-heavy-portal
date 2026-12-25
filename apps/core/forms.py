@@ -1,11 +1,25 @@
-"""The two changes that need the password and the second code again: test list and test mode."""
+"""Forms of the settings screens. Those for the test list and test mode ask who you are again."""
 
 from django import forms
-from unfold.widgets import UnfoldBooleanSwitchWidget
+from unfold.widgets import UnfoldAdminPasswordWidget, UnfoldBooleanSwitchWidget
 
 from apps.accounts.reauth import ReauthForm
 
-from .models import TestAddress
+from .models import Secret, TestAddress
+
+
+class SecretForm(forms.ModelForm):
+    """Write only: the stored key is never put into the page."""
+
+    value = forms.CharField(
+        label="Key",
+        widget=UnfoldAdminPasswordWidget(attrs={"autocomplete": "new-password"}),
+        help_text="Paste the whole key. It is stored encrypted and cannot be shown again.",
+    )
+
+    class Meta:
+        model = Secret
+        fields = ["name"]
 
 
 class TestAddressForm(ReauthForm, forms.ModelForm):
