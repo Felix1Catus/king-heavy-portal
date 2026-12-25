@@ -24,7 +24,7 @@ def test_mark_contacted_from_the_list_and_converted_from_the_page(width, page, o
     open_page(f"leads/lead/{lead.pk}/change/")
     page.screenshot(path=f"test-results/leads-page-{width}.png", full_page=True)
     page.get_by_label("Rental amount in dollars").first.fill("1,400")
-    page.get_by_role("button", name="Mark converted").click()
+    page.get_by_label("Rental amount in dollars").first.press("Enter")
     expect(page.get_by_text("Marcus Bell: Converted.")).to_be_visible()
     lead.refresh_from_db()
     assert lead.status == "converted"

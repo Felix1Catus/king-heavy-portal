@@ -4,12 +4,15 @@ from datetime import timedelta
 from decimal import Decimal
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.leads.google_ads import TEST_REASON
-from apps.leads.models import Lead, Spend
+from apps.leads.google_ads import TEST_FLAG
+from apps.leads.models import Lead, Spend, business_today
 from apps.leads.money import channel_of, report
+
+from .test_leads_tab import form_data
 
 pytestmark = pytest.mark.django_db(serialized_rollback=True)
 
@@ -74,6 +77,7 @@ def test_the_new_outcomes_count_as_spoken_to(status, client, sign_in):
         ("messenger", {}, "facebook"),
         ("phone", {}, "phone"),
         ("manual", {}, "other"),
+        ("chat", {"utm_medium": "Email"}, "campaigns"),
     ],
 )
 def test_each_lead_has_one_channel(source, tracking, channel):
@@ -90,7 +94,7 @@ def test_the_report_sets_spend_against_rentals():
     lead(source="google_ads_form", status="converted", rental_amount=Decimal(350))
     lead(source="chat", tracking={"gclid": "a"}, status="inquiring")
     lead(source="chat", status="converted")  # no amount typed
-    lead(source="google_ads_form", status="lost", loss_reason=TEST_REASON)
+    lead(source="google_ads_form", status="converted", tracking={TEST_FLAG: True})
 
     rows, total = report("30")
 
@@ -100,6 +104,25 @@ def test_the_report_sets_spend_against_rentals():
     assert (ads["per_dollar"], ads["cost_each"]) == (Decimal("3.5"), 100)
     assert (total["leads"], total["no_amount"], total["spend"]) == (3, 1, 100)
     assert report("all")[1]["spend"] == 1099
+
+
+def test_spend_dated_ahead_is_refused_and_never_counted():
+    ahead = Spend(channel="other", amount=Decimal(5), spent_on=business_today() + timedelta(days=9))
+    with pytest.raises(ValidationError):
+        ahead.full_clean()
+    ahead.save()
+    assert report("30")[1]["spend"] == 0
+    assert report("all")[1]["spend"] == 0
+
+
+def test_a_zero_amount_can_be_edited(client, sign_in):
+    row = lead(rental_amount=Decimal(0))
+    sign_in("Staff")
+    url = reverse("admin:leads_lead_change", args=[row.pk])
+    data = form_data(client.get(url)) | {"rental_amount": "500"}
+    assert client.post(url, data).status_code == 302
+    row.refresh_from_db()
+    assert row.rental_amount == 500
 
 
 @pytest.mark.parametrize(("role", "status"), [("Manager", 200), ("Admin", 200), ("Staff", 403)])

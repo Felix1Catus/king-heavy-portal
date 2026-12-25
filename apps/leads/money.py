@@ -8,12 +8,10 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from django.utils import timezone
-
 from apps.core.models import SiteSettings
 
-from .google_ads import TEST_REASON
-from .models import Lead, Spend
+from .google_ads import TEST_FLAG
+from .models import Lead, Spend, business_today
 
 CLICK_IDS = ("gclid", "gbraid", "wbraid")
 PERIODS = {"30": "Last 30 days", "90": "Last 90 days", "365": "Last 12 months", "all": "All time"}
@@ -26,6 +24,8 @@ def channel_of(source, tracking):
         return Spend.Channel.GOOGLE_ADS
     if source == Lead.Source.MESSENGER or tracking.get("fbclid"):
         return Spend.Channel.FACEBOOK
+    if str(tracking.get("utm_medium", "")).lower() in ("sms", "email"):
+        return Spend.Channel.CAMPAIGNS
     if source in (Lead.Source.CHAT, Lead.Source.WEBSITE_FORM):
         return Spend.Channel.WEBSITE
     if source == Lead.Source.PHONE:
@@ -49,11 +49,12 @@ def _ratios(row):
 
 def report(period):
     """(rows by channel, total) for one of PERIODS."""
-    leads = Lead.objects.exclude(status=Lead.Status.LOST, loss_reason=TEST_REASON)
-    spend = Spend.objects.all()
+    today = business_today()
+    leads = Lead.objects.exclude(tracking__has_key=TEST_FLAG)
+    spend = Spend.objects.filter(spent_on__lte=today)
     if period != "all":
         zone = ZoneInfo(SiteSettings.load().business_tz)
-        first = timezone.localdate(timezone=zone) - timedelta(days=int(period) - 1)
+        first = today - timedelta(days=int(period) - 1)
         leads = leads.filter(created_at__gte=datetime.combine(first, time.min, zone))
         spend = spend.filter(spent_on__gte=first)
 

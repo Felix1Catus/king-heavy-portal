@@ -16,15 +16,22 @@
       </div>
 
       {% if has_change_permission %}
+        {# Its own form, so that Enter in the amount box converts and never presses "Mark lost". #}
+        <form method="post" action="{% url 'admin:leads_lead_mark' lead.pk %}" class="flex flex-row flex-wrap gap-2 items-center">
+          {% csrf_token %}
+          <input type="text" inputmode="decimal" name="rental_amount" maxlength="14" placeholder="Rental $" aria-label="Rental amount in dollars"
+                 class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
+          <button type="submit" name="status" value="converted" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark converted</button>
+        </form>
         <form method="post" action="{% url 'admin:leads_lead_mark' lead.pk %}" class="flex flex-row flex-wrap gap-2 items-center">
           {% csrf_token %}
           {# The first button is the one Enter in the reason box presses. #}
           <input type="text" name="loss_reason" maxlength="200" placeholder="Why lost (optional)" aria-label="Why lost"
                  class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
-          <input type="text" inputmode="decimal" name="rental_amount" maxlength="14" placeholder="Rental $ (if converted)" aria-label="Rental amount in dollars"
-                 class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
           {% for value, label in marks reversed %}
-            <button type="submit" name="status" value="{{ value }}" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark {{ label|lower }}</button>
+            {% if value != "converted" %}
+              <button type="submit" name="status" value="{{ value }}" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark {{ label|lower }}</button>
+            {% endif %}
           {% endfor %}
         </form>
       {% endif %}

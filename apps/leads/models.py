@@ -5,6 +5,7 @@ goes when retention deletes the session, and the lead stays.
 """
 
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -14,7 +15,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.core import normalize
-from apps.core.models import Channel
+from apps.core.models import Channel, SiteSettings
+
+
+def business_today():
+    """The date in the office, not in UTC, which is a day ahead on a US evening."""
+    return timezone.localdate(timezone=ZoneInfo(SiteSettings.load().business_tz))
 
 
 class Lead(models.Model):
@@ -249,7 +255,7 @@ class Spend(models.Model):
     amount = models.DecimalField(
         "amount ($)", max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
     )
-    spent_on = models.DateField("date paid", default=timezone.localdate)
+    spent_on = models.DateField("date paid", default=business_today)
     note = models.CharField(max_length=200, blank=True)
 
     class Meta:
@@ -259,6 +265,10 @@ class Spend(models.Model):
 
     def __str__(self):
         return f"${self.amount} on {self.get_channel_display()}, {self.spent_on}"
+
+    def clean(self):
+        if self.spent_on and self.spent_on > business_today():
+            raise ValidationError({"spent_on": "Enter money already paid: today or earlier."})
 
 
 class Alert(models.Model):

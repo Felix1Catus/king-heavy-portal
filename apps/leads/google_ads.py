@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 
 MAX_BODY = 64 * 1024  # the proxy has the same cap
 TEST_REASON = "Google Ads test lead"
+TEST_FLAG = "test_lead"  # in tracking: stays whatever staff later mark, so it never counts
 NAME = ("FULL_NAME", "FIRST_NAME", "LAST_NAME")
 PHONES = ("PHONE_NUMBER", "WORK_PHONE")
 EMAILS = ("EMAIL", "WORK_EMAIL")
@@ -159,6 +160,7 @@ def _create(data, lead_id):
     if data.get("is_test") is True:
         # Google's "Send test data": kept so it can be seen to arrive, but nobody is chased.
         lead.name = f"TEST {lead.name}".strip()[:100]
+        lead.tracking[TEST_FLAG] = True
         lead.status, lead.loss_reason = Lead.Status.LOST, TEST_REASON
         lead.alert_queued_at = now
         lead.save()
