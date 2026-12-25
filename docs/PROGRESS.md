@@ -215,3 +215,19 @@ mails the admins; an unknown address gets no reset mail.
 **Not tested:** any call to Postmark (the HTTP request is replaced in every test); delivery, SPF,
 DKIM; error mail from a worker in its own container.
 
+### A9: Google Cloud VM and keys
+`ops/gcp.md` (the set-up, step by step) and `ops/fetch-secrets.sh`. **Nothing was run against Google
+Cloud: there is no account yet (errands X2, X3), so the task stays open.**
+
+| done when | proof | result |
+|---|---|---|
+| SSH only through IAP | the firewall commands in `ops/gcp.md` sections 3 and 5 | **open**: no machine |
+| secret files have the listed owners and modes | `tests/unit/test_ops_scripts.py::test_the_secret_files_get_their_values_owners_and_modes`, `test_as_root_the_owners_really_change` (stand-in `gcloud`) | passed locally; **open** on the VM |
+| upgrades timer active | `ops/gcp.md` sections 4 and 5 | **open**: no machine |
+
+**Tested:** the script against a stand-in `gcloud` (values, owners, modes, a secret that fails or is
+empty changes nothing, a second run); `bash -n` and shellcheck 0.12.0 on every script; the shell
+blocks of the guide parse.
+**Not tested:** every `gcloud` command in the guide (none was run, flags are as the spec and Google's
+documentation give them); Docker's install steps on Debian 13; the DNS record.
+
