@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18.7-trixie
+        env:
+          POSTGRES_USER: portal
+          POSTGRES_PASSWORD: dev # throwaway, this runner only
+          POSTGRES_DB: portal
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U portal"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DATABASE_URL: postgresql://portal:dev@127.0.0.1:5432/portal
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0; there is no @v10 tag
+        with: {version: "0.14.0", enable-cache: true}
+      - name: Make throwaway keys
+        run: |
+          echo "DJANGO_SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+          echo "FIELD_ENCRYPTION_KEYS=$(python3 -c 'import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" >> "$GITHUB_ENV"
+      - name: Format, lint, import contracts
+        run: uv sync --locked && uv run ruff format --check . && uv run ruff check . && uv run lint-imports
+      - name: Migrations
+        run: |
+          uv run python manage.py makemigrations --check --dry-run
+          uv run python manage.py lintmigrations --include-apps core accounts contacts consent imports messaging catalog flows chat leads
+      - name: Production settings checks
+        env:
+          PROVIDER_SMS: fake
+          PROVIDER_EMAIL: fake
+          PUBLIC_BASE_URL: https://portal.example.com
+          ALLOWED_HOSTS: portal.example.com,127.0.0.1
+        run: uv run python manage.py check --deploy --fail-level WARNING --settings=config.settings.prod
+      - name: Unit and database tests
+        run: uv run pytest -m "not browser"
+      - name: Audit dependencies
+        run: uv export --frozen --no-emit-project -o req.txt && uvx pip-audit@2.10.1 -r req.txt --require-hashes --disable-pip

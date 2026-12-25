@@ -27,3 +27,18 @@ The commit of a task is the one whose subject starts with its id.
 
 **Tested:** also email lowercasing, case-insensitive uniqueness in the database, the seven custom permissions.
 **Not tested:** the groups that hold those permissions (task A4). No user screen is registered yet (task A4).
+
+### S3: test harness and CI
+| done when | proof | result |
+|---|---|---|
+| CI green | `.github/workflows/ci.yml` | **not verified**: there is no GitHub repository yet. Its commands for this task pass when run by hand. |
+| an outside socket call fails a test | `tests/unit/test_network_block.py::test_an_outside_socket_call_fails_the_test` | passed |
+| `import django` in chatengine fails `lint-imports` | `tests/unit/test_import_contracts.py::test_a_forbidden_import_breaks_the_build` | passed |
+
+**Tested:** all three import contracts (each breaks on the import it forbids); `run_jobs` runs deferred
+jobs, a rolled-back defer leaves no job, periodic tasks do not run; `ruff`, `lintmigrations`,
+`check --deploy`, `pip-audit` (no known vulnerabilities on 2026-12-25) run locally; the action tags
+`checkout@v7`, `upload-artifact@v7` and setup-uv `v10.4.0` exist on GitHub.
+**Not tested:** any workflow run on GitHub; Dependabot.
+**For task A2:** when `apps/core/normalize.py` exists, add an import contract that it imports no Django
+(the chatengine contract ignores that one edge, so it does not follow it).

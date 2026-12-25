@@ -7,3 +7,4 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 PROVIDER_SMS = PROVIDER_EMAIL = "fake"
 FAKE_DELIVERS = True
 FORCE_TEST_MODE = False  # tests exercise the database switch
+INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]

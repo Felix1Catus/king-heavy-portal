@@ -47,6 +47,12 @@ dev = [
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings.test"
 testpaths = ["tests"]
+# pytest-socket: a test that opens a socket to any other host fails.
+addopts = "--strict-markers --allow-hosts=127.0.0.1,localhost,::1"
+markers = [
+    "browser: drives a real browser (run on its own, with DJANGO_ALLOW_ASYNC_UNSAFE=true)",
+    "failure: kills workers or injects faults",
+]
 
 [tool.ruff]
 line-length = 100
@@ -58,3 +64,36 @@ select = ["E", "F", "W", "I", "UP", "B", "DJ", "DTZ", "S", "TID", "PT"]
 [tool.ruff.lint.per-file-ignores]
 "config/settings/*" = ["F403", "F405"]
 "tests/**" = ["S101", "S105", "S106"]
+
+[tool.importlinter]
+root_packages = ["apps", "chatengine", "config"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "chatengine is pure Python: no Django, and from apps only core.normalize"
+type = "forbidden"
+source_modules = ["chatengine"]
+forbidden_modules = ["django", "apps"]
+ignored_imports = [
+    "chatengine -> apps.core.normalize",
+    "chatengine.** -> apps.core.normalize",
+]
+unmatched_ignored_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+name = "only send, webhooks and reconcile import the providers"
+type = "protected"
+protected_modules = ["apps.messaging.providers"]
+allowed_importers = [
+    "apps.messaging.send",
+    "apps.messaging.webhooks",
+    "apps.messaging.reconcile",
+]
+
+[[tool.importlinter.contracts]]
+name = "imports never writes consent"
+type = "forbidden"
+source_modules = ["apps.imports"]
+forbidden_modules = ["apps.consent.services"]
+# Direct imports only: contacts.services may call consent.services to suppress an address.
+allow_indirect_imports = true
