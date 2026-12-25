@@ -1,12 +1,13 @@
-"""What error reports may show, and how they are mailed (platform.md section 9)."""
+"""What logs and error reports may show, and how they are mailed (platform.md section 9)."""
 
 import asyncio
+import logging
 import re
 import threading
 
 from django.db import connections
 from django.utils.log import AdminEmailHandler
-from django.views.debug import SafeExceptionReporterFilter
+from django.views.debug import ExceptionReporter, SafeExceptionReporterFilter
 
 
 class MaskPost(SafeExceptionReporterFilter):
@@ -28,6 +29,44 @@ class MaskPost(SafeExceptionReporterFilter):
 
     def get_safe_cookies(self, request):
         return dict.fromkeys(getattr(request, "COOKIES", {}), self.cleansed_substitute)
+
+
+class Report(ExceptionReporter):
+    """Reports without what was searched for or uploaded: a name, number or address."""
+
+    def get_traceback_data(self):
+        data = super().get_traceback_data()
+        if self.request is None:
+            return data
+        masked = self.filter.cleansed_substitute
+        data["request_GET_items"] = [(name, masked) for name in self.request.GET]
+        data["request_FILES_items"] = [(name, masked) for name in self.request.FILES]
+        data["request_insecure_uri"] = data["request_insecure_uri"].partition("?")[0]
+        for name in ("QUERY_STRING", "RAW_URI", "HTTP_REFERER"):
+            if data["request_meta"].get(name):
+                data["request_meta"][name] = masked
+        return data
+
+
+class NoRowValues(logging.Filter):
+    """Cuts what PostgreSQL quotes from a row off every error that is logged or mailed.
+
+    "DETAIL:  Key (kind, value)=(phone, +19045550100) already exists." would put numbers and
+    addresses into the log and the error mail.
+    """
+
+    def filter(self, record):
+        waiting, seen = [record.exc_info[1]] if record.exc_info else [], set()
+        while waiting:
+            error = waiting.pop()
+            if error is None or error in seen:
+                continue
+            seen.add(error)
+            error.args = tuple(
+                arg.partition("\nDETAIL:")[0] if isinstance(arg, str) else arg for arg in error.args
+            )
+            waiting += [error.__cause__, error.__context__, *getattr(error, "exceptions", ())]
+        return True
 
 
 class ErrorMail(AdminEmailHandler):

@@ -286,3 +286,10 @@ def test_ops_goes_to_the_server_into_an_empty_folder_and_installs_that_commit(st
     assert copied.startswith("gcloud compute scp --recurse ops portal-vm:/tmp/ops ")
     assert "--command sudo /tmp/ops/install.sh abc123 " in installed
     assert all("--tunnel-through-iap" in call for call in stubs.calls)
+
+
+def test_the_database_server_logs_no_row_values():
+    """Its log goes to gcplogs too: DETAIL and STATEMENT lines quote numbers and addresses."""
+    compose = (OPS / "compose.yaml").read_text()
+    assert "- log_error_verbosity=terse\n" in compose
+    assert "- log_min_error_statement=panic\n" in compose

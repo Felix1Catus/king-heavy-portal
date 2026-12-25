@@ -21,6 +21,11 @@ services:
     volumes: ["pgdata:/var/lib/postgresql"]
     command:
       - postgres
+      # Its log goes to gcplogs too: DETAIL and STATEMENT lines quote numbers and addresses.
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
       - -c
       - archive_mode=${PG_ARCHIVE_MODE:-off}
       - -c

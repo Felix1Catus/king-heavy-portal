@@ -2,6 +2,7 @@
 call is replaced, so what is asserted is the request anymail would have made.
 """
 
+import io
 import json
 import logging
 import threading
@@ -9,9 +10,12 @@ import threading
 import pytest
 import requests
 from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.mail import EmailMultiAlternatives, mail_admins, send_mail
+from django.db import IntegrityError, transaction
 from pytest_socket import SocketBlockedError, disable_socket, enable_socket
 
+from apps.contacts.models import Contact, ContactMethod
 from apps.core import activity, jobs, secrets, tasks
 from apps.core.models import Secret, SiteSettings, TestAddress
 from apps.messaging.mail import MailNotSent
@@ -226,3 +230,67 @@ def test_error_mail_that_cannot_be_sent_does_not_break_the_caller(db, guard, pos
     mail_admins("s", "b", fail_silently=True)
     logging.getLogger("apps").error("something failed")  # does not raise
     assert postmark.requests == []
+
+
+@pytest.fixture
+def console():
+    """What the console handler writes, as gcplogs would get it."""
+    handler, log = logging.getHandlerByName("console"), io.StringIO()
+    previous = handler.setStream(log)
+    yield log
+    handler.setStream(previous)
+
+
+def test_what_postgresql_quotes_from_a_row_is_neither_logged_nor_mailed(db, settings, console):
+    """ "DETAIL:  Key (kind, value)=(phone, +1...) already exists." is how a number got out."""
+    settings.ADMINS = [("", LISTED)]
+    number = {"kind": "phone", "value": "+19045550142"}
+    ContactMethod.objects.create(contact=Contact.objects.create(), **number)
+    try:
+        with transaction.atomic():
+            ContactMethod.objects.create(contact=Contact.objects.create(), **number)
+    except IntegrityError:
+        logging.getLogger("apps").exception("could not save")
+    [report] = mail.outbox
+    for text in (console.getvalue(), report.body):
+        assert "contactmethod_unique" in text  # what went wrong is still said
+        assert "9045550142" not in text
+
+
+def fail(*args, **kwargs):
+    raise RuntimeError("boom")
+
+
+def test_a_forced_500_on_a_search_mails_nothing_that_was_searched_for(
+    client, sign_in, settings, monkeypatch, console
+):
+    sign_in("Admin")
+    settings.ADMINS = [("", LISTED)]
+    monkeypatch.setattr("apps.contacts.admin.search", fail)
+    client.raise_request_exception = False
+    contacts = "/admin/contacts/contact/"
+    asked = f"{contacts}?q=ann.private%40example.com"
+    response = client.get(
+        contacts,
+        {"q": "ann.private@example.com"},
+        HTTP_REFERER=f"https://testserver{asked}",
+        RAW_URI=asked,  # as gunicorn sets it
+    )
+    assert response.status_code == 500
+    [report] = mail.outbox
+    assert f"Request URL: http://testserver{contacts}" in report.body
+    assert "q = '********************'" in report.body
+    for text in (report.subject, report.body, console.getvalue()):
+        assert "ann.private" not in text
+
+
+def test_a_forced_500_on_an_upload_mails_no_file_name(client, sign_in, settings, monkeypatch):
+    sign_in("Admin")
+    settings.ADMINS = [("", LISTED)]
+    monkeypatch.setattr(activity, "log", fail)
+    client.raise_request_exception = False
+    file = SimpleUploadedFile("Ann Private calls.csv", b"Name,Phone\n")
+    data = {"file": file, "source": "towbook"}
+    assert client.post("/admin/imports/importbatch/add/", data).status_code == 500
+    [report] = mail.outbox
+    assert "Ann Private" not in report.body

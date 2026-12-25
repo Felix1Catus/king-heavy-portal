@@ -154,8 +154,9 @@ CACHES = {
     }
 }
 
-# Error reports show no posted value.
+# Error reports show no posted value, search or file name.
 DEFAULT_EXCEPTION_REPORTER_FILTER = "apps.core.reporting.MaskPost"
+DEFAULT_EXCEPTION_REPORTER = "apps.core.reporting.Report"
 
 # All of Django's mail goes through the test list; with PROVIDER_EMAIL=fake none of it leaves.
 EMAIL_BACKEND = "apps.messaging.mail.GuardedEmailBackend"
@@ -167,13 +168,20 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"plain": {"format": "{levelname} {name}: {message}", "style": "{"}},
-    "filters": {"no_debug": {"()": "django.utils.log.RequireDebugFalse"}},
+    "filters": {
+        "no_debug": {"()": "django.utils.log.RequireDebugFalse"},
+        "no_row_values": {"()": "apps.core.reporting.NoRowValues"},
+    },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "plain"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "plain",
+            "filters": ["no_row_values"],
+        },
         "error_mail": {
             "class": "apps.core.reporting.ErrorMail",
             "level": "ERROR",
-            "filters": ["no_debug"],
+            "filters": ["no_debug", "no_row_values"],
         },
     },
     "root": {"handlers": ["console", "error_mail"], "level": "INFO"},
