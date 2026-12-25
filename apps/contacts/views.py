@@ -14,18 +14,27 @@ from .models import Contact
 
 
 class DoNotContactView(UnfoldModelAdminViewMixin, TemplateView):
-    """Anyone who may see a contact may honour a "no": GET asks, POST does it."""
+    """Anyone who may see a contact may honour a "no": GET asks, POST does it.
+
+    The list's action shows the same page without going to it: the ids of a few hundred people
+    make an address longer than the server takes.
+    """
 
     title = "Do not contact"
     permission_required = "contacts.view_contact"
     template_name = "admin/contacts/do_not_contact.html"
 
     def chosen(self):
-        ids = [value for value in self.request.GET.getlist("id") if value.isdigit()]
+        # The form sends all ids in one field: Django refuses a form of more than 1,000.
+        posted = self.request.POST.get("ids")
+        given = self.request.GET.getlist("id") if posted is None else posted.split(",")
+        ids = [value for value in given if value.isdigit()]
         return Contact.objects.filter(pk__in=ids).prefetch_related("methods")
 
-    def get_context_data(self, **kwargs):
-        return super().get_context_data(contacts=self.chosen(), **kwargs)
+    def get_context_data(self, contacts=None, **kwargs):
+        contacts = self.chosen() if contacts is None else contacts
+        ids = ",".join(str(contact.pk) for contact in contacts)
+        return super().get_context_data(contacts=contacts, ids=ids, **kwargs)
 
     def post(self, request, *args, **kwargs):
         chosen = list(self.chosen())

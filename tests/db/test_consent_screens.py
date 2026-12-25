@@ -159,11 +159,30 @@ def test_do_not_contact_for_several_from_the_list(client, sign_in):
     listed = url("admin:contacts_contact_changelist")
     chosen = {"action": "do_not_contact_selected", "_selected_action": [first.pk, second.pk]}
     asked = client.post(listed, chosen)
-    assert asked.status_code == 302
+    assert asked.status_code == 200
     assert not Suppression.objects.exists()
-    assert client.post(asked.url).status_code == 302
+    confirm = url("admin:contacts_contact_do_not_contact")
+    assert f'action="{confirm}"' in asked.content.decode()
+    assert client.post(confirm, {"ids": asked.context["ids"]}).status_code == 302
     assert len(opted_out()) == 2
     assert Contact.objects.filter(do_not_contact_at__isnull=False).count() == 2
+
+
+def test_do_not_contact_for_every_contact_on_a_long_list(client, sign_in):
+    """1,100 ids fit in no address, and are more fields than Django takes in one form."""
+    first = ann(phone=PHONE)
+    Contact.objects.bulk_create(Contact(first_name=f"P{n}") for n in range(1100))
+    sign_in("Manager")
+    everyone = {
+        "action": "do_not_contact_selected",
+        "_selected_action": [first.pk],
+        "select_across": "1",  # "Select all 1101 contacts"
+    }
+    asked = client.post(url("admin:contacts_contact_changelist"), everyone)
+    assert asked.status_code == 200  # not sent on to an address listing everybody
+    confirm = url("admin:contacts_contact_do_not_contact")
+    assert client.post(confirm, {"ids": asked.context["ids"]}).status_code == 302
+    assert not Contact.objects.filter(do_not_contact_at=None).exists()
 
 
 def test_only_an_admin_lifts_do_not_contact(client, sign_in, make_user):

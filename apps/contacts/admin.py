@@ -227,8 +227,9 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
 
     @admin.action(description="Do not contact")
     def do_not_contact_selected(self, request, queryset):
-        chosen = urlencode([("id", pk) for pk in queryset.values_list("pk", flat=True)], doseq=True)
-        return redirect(f"{reverse('admin:contacts_contact_do_not_contact')}?{chosen}")
+        view = DoNotContactView(model_admin=self)
+        view.setup(request)
+        return view.render_to_response(view.get_context_data(contacts=queryset))
 
     @admin.display(description="Name", ordering="last_name")
     def name(self, contact):
