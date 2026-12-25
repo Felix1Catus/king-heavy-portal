@@ -3,6 +3,9 @@
 import csv
 import io
 import struct
+import subprocess
+import threading
+import time
 import zipfile
 from datetime import timedelta
 from pathlib import Path
@@ -21,6 +24,7 @@ from apps.core import jobs
 from apps.core.models import ActivityEvent
 from apps.imports import commit as commit_job
 from apps.imports import mapping, match, read, services, tasks
+from apps.imports import parse as parsing
 from apps.imports.models import ImportBatch, ImportMapping, ImportRow
 from apps.imports.parse import parse
 from apps.imports.preview import judge
@@ -166,6 +170,70 @@ def test_a_wordy_title_line_does_not_unlock_the_private_columns(upload, client):
     html = client.get(page(batch)).content.decode()
     assert "B1001-555-00" not in html
     assert "1980-02-03" not in html
+
+
+NAMED = ["Name", "Phone", "Driver License #", "DOB"]
+PERSON = ["Ann Lee", "904-555-0100", "B1001-555-00", "1980-02-03"]
+SECRETS = ("B1001-555-00", "1980-02-03")
+
+
+def disabled(form):
+    return [form.fields[f"column_{i}"].disabled for i in range(len(form.sheet.names))]
+
+
+def shows_no_secret(client, batch):
+    html = client.get(page(batch)).content.decode()
+    return not any(secret in html for secret in SECRETS)
+
+
+@pytest.mark.parametrize(
+    "above",
+    [
+        ["Customer", "", "Contact", ""],
+        ["Customer", "", "Driver License", ""],
+        ["Moving & Recovery", "Serving Jacksonville"],  # "vin" inside a word
+        ["Payment Card Report", "Plate Summary"],
+    ],
+)
+def test_a_line_above_the_headings_is_not_taken_for_them(upload, client, submit, above):
+    batch = upload("a.csv", csv_bytes([above, NAMED, PERSON]))
+    assert batch.mapping_used == {"sheet": 0, "header_row": 2}
+    assert disabled(mapping_form(client, batch)) == [False, False, True, True]
+    assert shows_no_secret(client, batch)
+    submit(batch, rule="all")
+    row = batch.rows.get()
+    assert row.raw == {"Name": "Ann Lee", "Phone": "904-555-0100"}
+
+
+def test_a_heading_written_over_two_lines_locks_its_columns(upload, client, submit):
+    above = ["", "", "Driver License", "Date of Birth"]
+    batch = upload("a.csv", csv_bytes([above, ["Name", "Phone", "Number", "Date"], PERSON]))
+    assert batch.mapping_used["header_row"] == 2
+    form = mapping_form(client, batch)
+    assert disabled(form) == [False, False, True, True]
+    assert [key for key, _ in form.fields["rule_column"].choices] == ["", "name", "phone"]
+    assert shows_no_secret(client, batch)
+    submit(batch, rule="all", change={"Number": "note", "Date": "note"})  # posted anyway
+    assert batch.rows.get().raw == {"Name": "Ann Lee", "Phone": "904-555-0100"}
+
+
+@pytest.mark.parametrize("row", [1, 3])  # a line above the headings, a person below them
+def test_choosing_the_wrong_heading_row_does_not_unlock_the_columns(upload, client, run_jobs, row):
+    rows = [["Customer", "", "Contact", ""], NAMED, PERSON, PERSON]
+    batch = upload("a.csv", csv_bytes(rows))
+    client.post(page(batch), {"action": "reread", "sheet": 0, "header_row": row})
+    run_jobs()
+    form = mapping_form(client, batch)
+    assert disabled(form)[2:] == [True, True]
+    if row == 1:
+        assert shows_no_secret(client, batch)
+
+
+def test_a_word_such_as_card_in_the_data_locks_nothing():
+    headings = ["Name", "Phone", "Reason", "Notes"]
+    person = ["Kevin Ray", "", "Card on file", "paid by card"]
+    assert mapping.locked_columns([["Card payments"], headings, person], 1) == [False] * 4
+    assert read.guess_header([["Card payments"], headings, person]) == 1
 
 
 def test_blank_and_repeated_headings_get_names():
@@ -344,6 +412,145 @@ def test_a_sheet_that_needs_too_much_memory_stops_only_its_reader(upload):
     assert batch.status == "failed"
     assert "too much memory" in batch.error
     assert upload("calls.xlsx").status == "uploaded"  # the next file is read
+
+
+def test_a_dimension_with_endless_letters_is_refused_at_once():
+    data = stretching("A" * 200_000 + "0")
+    started = time.perf_counter()
+    with pytest.raises(read.Unreadable, match="stretches"):
+        read.check_size(data, "a.xlsx")
+    assert time.perf_counter() - started < 2  # it took 11 s, in the web process
+
+
+def test_a_long_cell_is_cut_short():
+    data = csv_bytes([["Name", "Phone", "Info"], ["Ann", "9045550100", "x" * 100_000]])
+    assert read.read(data, "a.csv")[1] == ["Ann", "9045550100", "x" * read.MAX_CELL]
+    assert read.MAX_CELL == 5000
+
+
+def test_a_file_that_holds_too_much_text_is_refused(upload):
+    """A few hundred KB of repeated text took 650 MB of the process that asked for the rows."""
+    cell = '<c t="inlineStr"><is><t>{}</t></is></c>'.format("x" * read.MAX_CELL)
+    cells = read.MAX_TEXT // read.MAX_CELL + 10
+    rows = "".join(f"<row>{cell * 10}</row>" for _ in range(cells // 10))
+    batch = upload("fat.xlsx", workbook(("S", f"<sheetData>{rows}</sheetData>")))
+    assert batch.status == "failed"
+    assert "too much text" in batch.error
+
+
+@pytest.mark.parametrize(
+    "work",
+    [
+        lambda cell: mapping.suggest("Info", [cell]),
+        mapping.emails_in,
+        parsing._name_in,
+    ],
+)
+def test_a_long_cell_without_spaces_costs_next_to_nothing(work):
+    started = time.perf_counter()
+    work("x" * 60_000)
+    assert time.perf_counter() - started < 1  # the patterns took over 5 s on this
+
+
+def test_addresses_are_still_found_in_a_long_list_without_spaces():
+    cell = "a@example.com,b@example.com;" * 40 + "<c@example.com>"
+    assert mapping.emails_in(cell) == ["a@example.com", "b@example.com", "c@example.com"]
+
+
+def test_a_workbook_of_more_than_50_sheets_is_refused(upload):
+    batch = upload("many.xlsx", workbook(*((f"s{n}", "<sheetData/>") for n in range(51))))
+    assert batch.status == "failed"
+    assert "more than 50 sheets" in batch.error
+
+
+def test_one_reading_process_finds_the_first_filled_sheet(upload, run_jobs, monkeypatch):
+    person = '<sheetData><row><c t="inlineStr"><is><t>Phone</t></is></c></row></sheetData>'
+    empty = [(f"s{n}", "<sheetData/>") for n in range(5)]
+    batch = upload("late.xlsx", workbook(*empty, ("Calls", person)), work=False)
+    started, real = [], subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: started.append(1) or real(*a, **k))
+    run_jobs()
+    batch.refresh_from_db()
+    assert batch.mapping_used == {"sheet": 5, "header_row": 1}
+    assert len(started) == 1  # it was one for the names and one for each sheet
+
+
+def test_only_one_reading_process_runs_at_a_time(monkeypatch):
+    """Each may take 768 MiB: eight refreshes of a mapping page took 1.9 GB."""
+    real, guard, running, seen = subprocess.run, threading.Lock(), [], []
+
+    def slow(*args, **kwargs):
+        with guard:
+            running.append(1)
+            seen.append(len(running))
+        time.sleep(0.2)
+        try:
+            return real(*args, **kwargs)
+        finally:
+            with guard:
+                running.pop()
+
+    monkeypatch.setattr(subprocess, "run", slow)
+    args = (b"Phone\r\n9045550100\r\n", "a.csv")
+    threads = [threading.Thread(target=read.read, args=args) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+    assert seen == [1, 1, 1, 1]
+
+
+def test_the_web_says_busy_while_another_file_is_read(upload, client, monkeypatch):
+    batch = upload("calls.xlsx")
+    data = {"action": "preview", "headings": mapping_form(client, batch).sheet.signature}
+    monkeypatch.setattr(read, "WEB_WAIT", 0.2)
+    with read.turn():  # as another reader holds it
+        response = client.get(page(batch))
+        assert "reading another file" in response.content.decode()
+        assert "form" not in response.context
+        for post in (data, {"action": "reread", "sheet": 0, "header_row": 5}):
+            response = client.post(page(batch), post, follow=True)
+            assert "reading another file" in response.content.decode()
+    batch.refresh_from_db()
+    assert (batch.status, batch.error) == ("uploaded", "")
+    assert batch.mapping_used == {"sheet": 0, "header_row": 4}  # nothing was changed
+    assert client.get(page(batch)).context["form"]  # and now it opens
+
+
+def test_the_worker_waits_for_its_turn(upload, run_jobs):
+    batch = upload("calls.xlsx", work=False)
+    held, release = threading.Event(), threading.Event()
+
+    def other():
+        with read.turn():
+            held.set()
+            release.wait(30)
+
+    thread = threading.Thread(target=other)
+    thread.start()
+    assert held.wait(30)
+    threading.Timer(1.0, release.set).start()
+    started = time.perf_counter()
+    run_jobs()
+    thread.join(timeout=30)
+    assert time.perf_counter() - started >= 0.9
+    batch.refresh_from_db()
+    assert (batch.status, batch.error) == ("uploaded", "")
+    assert batch.mapping_used == {"sheet": 0, "header_row": 4}
+
+
+def test_the_web_pages_are_given_a_summary_and_not_the_rows(upload, client, submit, monkeypatch):
+    long = "n" * 1000
+    rows = [["Name", "Phone", "Notes"], *[[f"Ann {n}", "9045550100", long] for n in range(40)]]
+    batch = upload("a.csv", csv_bytes(rows))
+    asked, real = [], read._apart
+    monkeypatch.setattr(
+        read, "_apart", lambda action, *a, **k: asked.append(action) or real(action, *a, **k)
+    )
+    sheet = mapping_form(client, batch).sheet
+    assert (sheet.count, len(sheet.samples[0]), len(sheet.samples[2][0])) == (40, 5, 300)
+    submit(batch, rule="all", work=False)
+    assert set(asked) == {"look"}
 
 
 def test_blank_lines_of_a_csv_are_not_built_into_rows(monkeypatch):
@@ -626,14 +833,18 @@ def test_another_sheet_of_a_workbook_is_read_by_a_worker(upload, client, run_job
     assert batch.mapping_used == {"sheet": 0, "header_row": 1}  # the first filled one
     response = client.get(page(batch))
     assert response.context["sheet_form"].fields["sheet"].choices == [(0, "Cover"), (1, "Calls")]
-    opened, real = [], read.read
-    monkeypatch.setattr(
-        read, "read", lambda data, name, sheet=0: opened.append(sheet) or real(data, name, sheet)
-    )
+    opened, real = [], read._apart
+
+    def spy(action, data, name, **options):
+        opened.append(options.get("sheet"))
+        return real(action, data, name, **options)
+
+    monkeypatch.setattr(read, "_apart", spy)
     choice = {"action": "reread", "sheet": 1, "header_row": 1}
     response = client.post(page(batch), choice, follow=True)
     assert "A background job is working" in response.content.decode()
-    assert opened == []  # the web pages open only what a worker has read
+    assert 1 not in opened  # the web pages open only what a worker has read
+    opened.clear()
     run_jobs()
     assert opened == [1]
     batch.refresh_from_db()

@@ -33,12 +33,14 @@ def _rows(batch):
     """The file's rows with the rentals rule and the mapping applied, not yet judged."""
     used = batch.mapping_used
     sheet = load_sheet(batch)
+    never = zip(sheet.names, sheet.locked, strict=True)
+    columns = used["columns"] | {name.casefold(): mapping.IGNORE for name, no in never if no}
     for number, cells in zip(sheet.numbers, sheet.rows, strict=True):
         row = ImportRow(batch=batch, row_number=number)
         if mapping.is_rental(used["row_rules"], sheet.cells(cells)):
-            row.raw = mapping.kept(sheet.names, cells, used["columns"])
+            row.raw = mapping.kept(sheet.names, cells, columns)
             ordered = {name: row.raw[name] for name in sheet.names if name in row.raw}
-            row.parsed, row.flags = parse(ordered, used["columns"])
+            row.parsed, row.flags = parse(ordered, columns)
         else:
             row.outcome = "excluded"
         yield row

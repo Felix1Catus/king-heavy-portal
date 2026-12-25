@@ -84,20 +84,20 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         batch = kwargs.pop("batch", None) or self.batch()
+        sheet = kwargs.pop("sheet", None)  # one the request has already had read
         step = self.step(batch)
         context = super().get_context_data(batch=batch, step=step, **kwargs)
         if step in (Status.READY, Status.DONE):
             context |= self.rows_context(batch)
         if step != "map":
             return context
-        try:
-            data = batch.read_file()
-            sheets = read.sheet_names(data, batch.file.name)
-            context["sheet_form"] = SheetForm(sheets=sheets, initial=batch.mapping_used)
-            sheet = services.load_sheet(batch)
-        except read.Unreadable as error:
-            context["problem"] = str(error)
-            return context
+        if sheet is None:
+            try:
+                sheet = services.look(batch)
+            except read.Unreadable as error:
+                context["problem"] = str(error)
+                return context
+        context["sheet_form"] = SheetForm(sheets=sheet.sheets, initial=batch.mapping_used)
         context["sheet"] = sheet
         if "form" not in context:
             columns, rules = services.saved_mapping(sheet)
@@ -148,20 +148,25 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             self.reread(batch)
             return here
         try:
-            sheet = services.load_sheet(batch)
+            sheet = services.look(batch, request.POST.get("rule_column", ""))
+        except read.Busy as error:
+            messages.error(request, str(error))
+            return here
         except (read.Unreadable, KeyError):
             return here  # the page says why
         if request.POST.get("headings") != sheet.signature:
             messages.error(request, "The headings are not the ones shown. Check the columns again.")
             return here
         if request.POST.get("action") == "values":
+            form = self.values_form(sheet)
             return self.render_to_response(
-                self.get_context_data(batch=batch, form=self.values_form(sheet))
+                self.get_context_data(batch=batch, sheet=sheet, form=form)
             )
         columns, _ = services.saved_mapping(sheet)
         form = MappingForm(request.POST, sheet=sheet, initial=self.initial(columns, {}))
         if not form.is_valid():
-            return self.render_to_response(self.get_context_data(batch=batch, form=form))
+            context = self.get_context_data(batch=batch, sheet=sheet, form=form)
+            return self.render_to_response(context)
         data = form.cleaned_data
         if not services.start_preview(batch, sheet, data["columns"], data["rules"]):
             messages.error(request, BUSY)
@@ -185,6 +190,9 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         """Another sheet or heading row."""
         try:
             sheets = read.sheet_names(batch.read_file(), batch.file.name)
+        except read.Busy as error:
+            messages.error(self.request, str(error))
+            return
         except read.Unreadable:
             return
         form = SheetForm(self.request.POST, sheets=sheets)

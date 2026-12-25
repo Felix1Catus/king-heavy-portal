@@ -10,7 +10,7 @@
 {% endif %}
 
 {% if form %}
-  <p class="mb-4">{{ sheet.rows|length }} rows below the headings.</p>
+  <p class="mb-4">{{ sheet.count }} rows below the headings.</p>
   <form method="post" novalidate>
     {% csrf_token %}
     {{ form.headings }}

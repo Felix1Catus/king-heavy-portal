@@ -85,37 +85,33 @@ class MappingForm(forms.Form):
                 label=name,
                 choices=mapping.TARGETS,
                 required=False,
-                disabled=mapping.locked(name),  # a posted value is ignored
+                disabled=sheet.locked[index],  # a posted value is ignored
                 widget=UnfoldAdminSelectWidget(attrs={"aria-label": name}),
             )
-        open_names = [name for name in sheet.names if not mapping.locked(name)]
+        never = zip(sheet.names, sheet.locked, strict=True)
+        open_names = [name for name, locked in never if not locked]
         self.fields["rule_column"].choices = [
             ("", "Choose a column"),
             *((name.casefold(), name) for name in open_names),
         ]
-        keys = [name.casefold() for name in sheet.names]
         chosen = self["rule_column"].value()
-        self.values = None
-        if chosen in keys and not mapping.locked(chosen):
-            self.values = mapping.values_of(sheet.rows, keys.index(chosen))
+        self.values = sheet.values.get(chosen)  # never of a locked column
         self.fields["rule_values"].choices = [
-            (key, f"{written or '(empty)'} ({count} row{'' if count == 1 else 's'})")
+            (key, f"{written[:100] or '(empty)'} ({count} row{'' if count == 1 else 's'})")
             for key, written, count in self.values or []
         ]
-        self.too_many = bool(chosen) and self.values is None
+        self.too_many = chosen in sheet.values and self.values is None
 
     def columns(self):
         """(heading, is it locked, its first values, its field) for the page."""
         for index, name in enumerate(self.sheet.names):
-            locked = mapping.locked(name)
-            samples = [] if locked else self.sheet.samples(index)
-            yield name, locked, samples, self[f"column_{index}"]
+            yield name, self.sheet.locked[index], self.sheet.samples[index], self[f"column_{index}"]
 
     def clean(self):
         data = super().clean()
         columns = {
             name.casefold(): mapping.IGNORE
-            if mapping.locked(name)
+            if self.sheet.locked[index]
             else data.get(f"column_{index}") or mapping.IGNORE
             for index, name in enumerate(self.sheet.names)
         }

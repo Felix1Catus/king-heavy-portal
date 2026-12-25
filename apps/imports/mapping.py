@@ -27,8 +27,17 @@ REACHING = {"phone", "email", "contact_text"}
 LOCKED = re.compile(
     r"licen[sc]e|card|vin|plate|dob|ssn|birth|d\.o\.b|social.?sec|\blic\b|\bd/?l\b", re.IGNORECASE
 )
+# The same with card, VIN, plate, DOB and SSN as words of their own, for telling what a line of a
+# sheet is: "Moving" and "Dobson" are no column names.
+_LOCKED_WORD = re.compile(
+    r"licen[sc]e|(?<![a-z])(card|vin|plate|dob|ssn)s?(?![a-z])|d\.o\.b|social.?sec|birth"
+    r"|\blic\b|\bd/?l\b",
+    re.IGNORECASE,
+)
 MAX_VALUES = 200  # a rule column with more different values than this is not a category
 SAMPLES = 5
+_SHORT = 40  # no column name is longer
+_LOOKED_AT = 300  # characters of a cell that say what it holds
 
 _HEADINGS = {
     "first name": "first_name",
@@ -64,7 +73,7 @@ _HEADINGS = {
 }
 # Headings that may hold a name or a number: what is in the column decides first.
 _VAGUE = {"contact": "full_name", "customer": "full_name"}
-_EMAIL_IN_TEXT = re.compile(r"[^\s<>(),;:\"']+@[^\s<>(),;:\"']+")
+_BETWEEN_ADDRESSES = re.compile(r"[\s<>(),;:\"']+")
 
 
 def locked(heading):
@@ -75,15 +84,50 @@ def _key(heading):
     return " ".join(re.sub(r"[^a-z]+", " ", heading.casefold()).split())
 
 
-def looks_like_headings(row):
-    """Two or more column names we know or never read, and no phone number or email address."""
-    known = sum(locked(cell) or _key(cell) in _HEADINGS or _key(cell) in _VAGUE for cell in row)
-    return known >= 2 and not any(normalize.phones(cell) or emails_in(cell) for cell in row)
+def _known_name(cell):
+    return _key(cell) in _HEADINGS or _key(cell) in _VAGUE
+
+
+def _private_name(cell):
+    return len(cell) <= _SHORT and bool(_LOCKED_WORD.search(cell))
 
 
 def emails_in(text):
-    found = (normalize.email(token) for token in _EMAIL_IN_TEXT.findall(text))
+    # Only the pieces that could be an address. A pattern run over a whole long cell takes minutes.
+    pieces = (p for p in _BETWEEN_ADDRESSES.split(text) if "@" in p and len(p) <= _LOOKED_AT)
+    found = (normalize.email(piece) for piece in pieces)
     return list(dict.fromkeys(address for address in found if address))
+
+
+def _has_address(row):
+    """Is there a phone number or an email address: then it is a row of data, not of headings."""
+    cells = (cell[:_LOOKED_AT] for cell in row if cell)
+    return any(normalize.phones(cell) or emails_in(cell) for cell in cells)
+
+
+def names_in(row):
+    """How many cells of a row are column names we know or never read. None in a row of data."""
+    found = sum(len(cell) <= _SHORT and (_known_name(cell) or _private_name(cell)) for cell in row)
+    return 0 if found and _has_address(row) else found
+
+
+def locked_columns(rows, header):
+    """For each column of a sheet whose headings are in rows[header]: is it never read?
+
+    By its heading. Where that is not a name we know, also by a private column name written over it
+    (headings of two lines, or a wrong row chosen) or in the line right under it.
+    """
+    chosen = rows[header]
+    # Lines that may hold column names: not the single cell of a title, and no row of data.
+    others = [row for row in rows[:header] if any(row[1:]) and not _has_address(row)]
+    under = next((row for row in rows[header + 1 :] if any(row)), None)
+    if under and not _has_address(under) and (any(map(_known_name, under)) or names_in(chosen) < 2):
+        others.append(under)
+    return [
+        locked(cell)
+        or (_key(cell) not in _HEADINGS and any(_private_name(row[index]) for row in others))
+        for index, cell in enumerate(chosen)
+    ]
 
 
 def suggest(heading, values):
@@ -93,7 +137,7 @@ def suggest(heading, values):
     key = _key(heading)
     if target := _HEADINGS.get(key):
         return target
-    cells = [value for value in values if value]
+    cells = [value[:_LOOKED_AT] for value in values if value]
     checks = (
         ("email", lambda cell: normalize.email(cell) is not None),
         ("phone", lambda cell: normalize.phone(cell) is not None),
@@ -105,13 +149,15 @@ def suggest(heading, values):
     return _VAGUE.get(key, IGNORE)
 
 
-def initial_columns(names, samples, saved):
-    """The target offered for each heading. `saved` holds earlier mappings' columns, best first."""
+def initial_columns(names, never, suggested, saved):
+    """The target offered for each column. `never` says which are never read, `suggested` what
+    suggest() says of each, and `saved` holds earlier mappings' columns, best first.
+    """
     chosen = []
-    for name, values in zip(names, samples, strict=True):
+    for name, private, suggestion in zip(names, never, suggested, strict=True):
         key = name.casefold()
         earlier = next((columns[key] for columns in saved if key in columns), None)
-        chosen.append(IGNORE if locked(name) else earlier or suggest(name, values))
+        chosen.append(IGNORE if private else earlier or suggestion)
     return chosen
 
 

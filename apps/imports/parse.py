@@ -33,7 +33,7 @@ def _phones(cell):
 
 
 def _emails(cell):
-    tokens = (token for token in re.split(r"[\s;,]+", cell) if "@" in token)
+    tokens = (t for t in re.split(r"[\s;,]+", cell) if "@" in t and len(t) <= 300)
     return [
         {"value": value, "typed": token} for token in tokens if (value := normalize.email(token))
     ]
@@ -53,8 +53,7 @@ def split_name(text):
 
 def _name_in(text):
     """The name that free text such as "Ann Lee, cell 904-555-0100" begins with, or ""."""
-    for address in re.findall(r"\S*@\S*", text):
-        text = text.replace(address, " ")
+    text = " ".join(word for word in text.split() if "@" not in word)  # without the addresses
     head = _LABELS.sub(" ", re.split(r"\d", text)[0])
     words = re.sub(r"[^\w'’.,-]|_", " ", head).strip(" .,-'’").split()
     return " ".join(words) if 0 < len(words) <= 4 else ""
