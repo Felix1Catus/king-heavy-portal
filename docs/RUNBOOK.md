@@ -18,7 +18,11 @@ export DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal
 uv run ruff format --check . && uv run ruff check . && uv run lint-imports
 uv run python manage.py makemigrations --check --dry-run
 uv run pytest -m "not browser"
+uv run playwright install --with-deps chromium webkit   # once
+DJANGO_ALLOW_ASYNC_UNSAFE=true uv run pytest -m browser --browser chromium --browser webkit
 ```
+Where Playwright's own Chromium cannot be installed, set `PW_CHROMIUM_PATH` to one and pass only
+`--browser chromium`.
 
 ## Run the container stack on a laptop or in CI
 Build both images, then run the smoke test (throwaway secrets, removed at the end):

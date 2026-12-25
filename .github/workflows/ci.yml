@@ -51,6 +51,15 @@ jobs:
         run: uv run python manage.py check --deploy --fail-level WARNING --settings=config.settings.prod
       - name: Unit and database tests
         run: uv run pytest -m "not browser"
+      - name: Install browsers
+        run: uv run playwright install --with-deps chromium webkit
+      - name: Browser tests
+        env:
+          DJANGO_ALLOW_ASYNC_UNSAFE: "true" # this run only; see platform.md section 11
+        run: uv run pytest -m browser --browser chromium --browser webkit --tracing retain-on-failure
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: {name: traces, path: test-results}
       - name: Audit dependencies
         run: uv export --frozen --no-emit-project -o req.txt && uvx pip-audit@2.10.1 -r req.txt --require-hashes --disable-pip
 

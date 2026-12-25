@@ -1,0 +1,11 @@
+/* The rules of the prototype's editor.css that drawing and rerouting depend on. */
+#canvas { width: 900px; height: 600px; }
+#canvas .vue-flow { background-image: linear-gradient(to right, #dde1e8 1px, transparent 1px); }
+.vue-flow__node-step { width: 220px; background: #fff; border: 2px solid #5b6478; border-radius: 8px; }
+.step-title, .step-text { padding: 6px 10px; }
+.step-button { position: relative; min-height: 40px; padding: 8px 16px 4px 10px; border-top: 1px solid #dde1e8; }
+.vue-flow__node-step .vue-flow__handle.source { z-index: 2; width: 18px; height: 18px; background: #0b62d6; }
+.vue-flow__node-step .vue-flow__handle.cover { z-index: 1; top: 0; left: 0; width: 100%; height: 100%; transform: none; opacity: 0; pointer-events: none; }
+.vue-flow:has(.vue-flow__connection, .vue-flow__handle.source.connecting) .vue-flow__node-step .vue-flow__handle.cover { pointer-events: all; }
+svg.vue-flow__edges:has(> .vue-flow__edge.selected) { z-index: 1 !important; }
+.vue-flow__edge:not(.selected) .vue-flow__edgeupdater { pointer-events: none; }

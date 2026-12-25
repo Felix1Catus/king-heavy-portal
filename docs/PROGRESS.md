@@ -77,3 +77,24 @@ byte for byte the ones the flow editor prototype used; `collectstatic` with prod
 storage) processes them.
 **Not tested:** htmx in a browser (task B with the chat). Note for that task: `htmx.min.js` contains
 `eval` paths, which the chat must switch off (`allowEval: false`, chat.md section 5).
+
+### S6: CSP middleware and the strict-CSP spike for Vue Flow
+**Result: in Chromium, Vue Flow works under the strict policy with no relaxation.**
+
+| done when | proof | result |
+|---|---|---|
+| Chromium draws, drags and connects with no `securitypolicyviolation` | `tests/browser/test_csp_vueflow.py::test_vue_flow_draws_drags_and_connects_under_the_strict_policy` | passed, local (Chrome for Testing 159) |
+| WebKit does the same | same test with `--browser webkit` | **not run**: WebKit cannot be installed on the build machine; CI runs it |
+| if blocked, smallest relaxation recorded | nothing was blocked in Chromium | nothing to record for the editor |
+
+**Tested:** nodes and lines drawn; a box dragged and snapped to the grid; a line drawn by dragging and
+by two taps; a line end moved to another box; pan, zoom, fit view; no page or console errors; a control
+step proves the listener reports a violation. Admin pages: Django's admin login and index under the
+admin policy (`test_admin_pages_work_under_their_policy`); once, by hand, the same pages with Unfold
+switched on (login, index, group add and save, list selection, job list): no violations.
+**Not tested:** WebKit, Firefox, real phones; the flow editor itself (not built yet); allauth's pages
+(task A4) and the rest of Unfold (task A5) under these policies.
+**For later tasks:** the chat frame and the editor's test frame set their own
+`Content-Security-Policy` in the view (chat.md sections 5 and 7). Unfold's horizontal filter template has
+an inline `oninput`, which the admin policy blocks. With Unfold's login page and no allauth, sign-in
+lands on `/accounts/profile/` (A4 replaces that login).
