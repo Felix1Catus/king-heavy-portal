@@ -98,3 +98,19 @@ switched on (login, index, group add and save, list selection, job list): no vio
 `Content-Security-Policy` in the view (chat.md sections 5 and 7). Unfold's horizontal filter template has
 an inline `oninput`, which the admin policy blocks. With Unfold's login page and no allauth, sign-in
 lands on `/accounts/profile/` (A4 replaces that login).
+
+## Stage a: login, settings, contacts, import
+
+Test data only (`+1 904 555 01xx`, `@example.com`); providers stay `fake`.
+
+### A1: core models and both safety switches
+| done when | proof | result |
+|---|---|---|
+| looser hours or caps are refused by the database | `tests/db/test_core.py::test_the_database_refuses_looser_values` | passed |
+| main number equal to a sending number is refused by the database | same test | passed |
+| `test_mode` defaults on | `test_test_mode_is_on_until_someone_turns_it_off` | passed |
+| `PROVIDER_SMS`, `PROVIDER_EMAIL` default `fake`; `FORCE_TEST_MODE` defaults on; `FAKE_DELIVERS` off in production | `tests/unit/test_settings.py::test_the_safety_switches_in_production` | passed |
+
+**Tested:** also the single settings row, stricter values accepted, the test list unique per channel,
+and the counter's upsert statement. `RateSlot` comes with task D6 and `Secret` with task A7.
+**Not tested:** any screen for these tables (tasks A5 to A7).

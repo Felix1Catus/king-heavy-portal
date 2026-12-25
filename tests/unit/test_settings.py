@@ -12,6 +12,7 @@ from config.settings import base
 
 ROOT = Path(__file__).resolve().parents[2]
 PROVIDERS = ("PROVIDER_SMS", "PROVIDER_EMAIL")
+SWITCHES = "print(s.FORCE_TEST_MODE, s.FAKE_DELIVERS, s.PROVIDER_SMS, s.PROVIDER_EMAIL)"
 
 
 def prod_env(**changes):
@@ -54,6 +55,23 @@ def test_a_provider_is_only_fake_or_live(name):
     run = manage("check", env=prod_env(**{name: "Live "}))
     assert run.returncode != 0
     assert f"{name} must be 'fake' or 'live'" in run.stderr
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({}, "True False fake fake"),
+        ({"FORCE_TEST_MODE": "1"}, "True False fake fake"),
+        ({"FORCE_TEST_MODE": "no"}, "True False fake fake"),
+        ({"FORCE_TEST_MODE": "0", "FAKE_DELIVERS": "1"}, "False True fake fake"),
+    ],
+)
+def test_the_safety_switches_in_production(changes, expected):
+    base_env = prod_env(FORCE_TEST_MODE=None, FAKE_DELIVERS=None)
+    base_env.update(changes)
+    run = manage("shell", "-c", f"from django.conf import settings as s; {SWITCHES}", env=base_env)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip().splitlines()[-1] == expected
 
 
 def test_name_file_wins_over_name(tmp_path, monkeypatch):
