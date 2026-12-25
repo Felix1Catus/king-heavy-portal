@@ -151,3 +151,20 @@ def test_the_guide_writes_no_key_or_dump_into_the_checkout():
     written = re.findall(r'(?:>|gs://\S+" )"?(\S*(?:PRIVATE\.asc|dump\.gpg|dump\.bin))', guide)
     assert written
     assert all(path.startswith(("$K/", "$T/")) for path in written), written
+
+
+def test_caddy_logs_no_query_no_referrer_and_no_link_token():
+    """Its error log names the request of every 502: what was searched for went to gcplogs."""
+    caddyfile = (OPS / "Caddyfile").read_text()
+    assert re.search(r"^\s*request>headers>Referer delete$", caddyfile, re.MULTILINE)
+    found = re.search(r"^\s*request>uri regexp (\S+) (\S+)$", caddyfile, re.MULTILINE)
+    assert found, "nothing is cut from the logged address"
+    pattern, replacement = found[1], found[2].replace("$", "\\")
+
+    def logged(uri):
+        return re.sub(pattern, replacement, uri)
+
+    assert logged("/admin/contacts/contact/?q=904-555-0142") == "/admin/contacts/contact/"
+    assert logged("/c/sEcReT-t0ken") == "/c/"
+    assert logged("/c/sEcReT-t0ken?x=1") == "/c/"
+    assert logged("/admin/") == "/admin/"

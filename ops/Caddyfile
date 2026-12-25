@@ -1,5 +1,19 @@
 # One site. Caddy gets the certificate and drops X-Forwarded-* sent by clients, so the last
 # X-Forwarded-For entry is the visitor. No access log: paths such as /c/<token> carry secrets.
+{
+	# The error log still names the request of every 502. Cut from it what was searched for, the
+	# referring address and the secret of a /c/<token> link.
+	log default {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp ^(/c/)[^?]*|\?.* $1
+				request>headers>Referer delete
+			}
+		}
+	}
+}
+
 {$PORTAL_HOST} {
 	encode zstd gzip
 
