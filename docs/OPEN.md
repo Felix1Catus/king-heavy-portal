@@ -31,6 +31,13 @@ any of these matters for a real export.
 | the second line has, under a column the portal reads, a word not listed in D-098 ("Renter" over "Tel.") | that line closes no column | accepting any word would take a person's row for headings |
 | no heading row at all, or headings naming nothing the portal knows | a later row, such as a walk-in, can be taken for the headings, and the rows above it are not imported | the price of D-099: skipping every narrower row also skipped the real headings under a letterhead |
 | the first person has no phone, the name column has a heading the portal does not know ("Account Name"), and a phone or email column says "No", "Phone" or "E-mail" | that row is read as a second heading line, and a column where it says "Gift Card" or "Plate Compactor" is closed | the price of D-098 |
+| a merged "Driver License" group heading over "Number", "State", "Expires" | only the first column under it is closed | the cells to the right of a merged heading read as blank |
+| a plate or licence column headed "Tag #", "DLN" or "DL_Number" | the column is open | not on the locked word list; "tag" alone would also close the portal's own Tags column |
+| a title such as "Lic # CGC0000" or "Plate compactor" directly above the headings, no blank row | a column with a heading the portal does not know ("Owner Name") is closed | it looks like a group heading (D-094) |
+| a tab file whose title holds two commas and whose rows hold "street, city, ST" addresses | read as comma separated, and the screen has no control to change it | older behaviour; save the file as .xlsx meanwhile |
+
+Also known: pressing Save twice while adding a new number on a contact saves it, then says a contact
+already has this number.
 
 ## Needed from outside before stage a can close (errands of `tasks.md`)
 

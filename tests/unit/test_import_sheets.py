@@ -492,3 +492,12 @@ def test_the_row_under_the_headings_is_the_second_line_only_without_digits_and_v
     assert mapping.locked_columns([headings, ["Name", "No.", "License", ""]], 0) == [0, 0, 1, 0]
     assert mapping.locked_columns([headings, ["E-mail", "", "License", ""]], 0) == [0, 0, 1, 0]
     assert mapping.locked_columns([headings, ["", "Cell", "Card", ""]], 0) == [0, 0, 0, 0]
+
+
+@pytest.mark.parametrize(
+    "heading", ["Social\nSecurity #", "Social\r\nSecurity", "Social  Security"]
+)
+def test_a_private_heading_wrapped_inside_its_cell_is_closed(heading):
+    rows = [["Customer Name", "Phone", heading], ["Ann Lee", "(904) 555-0111", "000-00-1234"]]
+    assert mapping.locked_columns(rows, 0) == [0, 0, 1]
+    assert mapping.suggest(heading, ["000-00-1234"]) == mapping.IGNORE

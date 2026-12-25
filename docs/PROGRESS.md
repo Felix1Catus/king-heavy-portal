@@ -632,3 +632,6 @@ A third fault of the same kind came out of the wider generator and was fixed too
 
 **Not tested:** WebKit (CI runs it); the images and the compose stack; a real Towbook or rental export
 (X4); `check --deploy` and `pip-audit` (no setting or dependency changed).
+
+**Last fix (D-101):** a private heading wrapped inside its cell is closed. Its three new cases failed on
+the code before.

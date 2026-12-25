@@ -85,8 +85,13 @@ _ENDINGS = {"name", "number", "no", "address", "phone", "email", "e", "mail", "t
 _BETWEEN_ADDRESSES = re.compile(r"[\s<>(),;:\"']+")
 
 
+def _one_line(cell):
+    """A heading wrapped inside its cell ("Social", new line, "Security") reads as one line."""
+    return " ".join(cell.split())
+
+
 def locked(heading):
-    return bool(LOCKED.search(heading))
+    return bool(LOCKED.search(_one_line(heading)))
 
 
 def _key(heading):
@@ -94,7 +99,7 @@ def _key(heading):
 
 
 def _private_name(cell):
-    return len(cell) <= _SHORT and bool(_LOCKED_WORD.search(cell))
+    return len(cell) <= _SHORT and bool(_LOCKED_WORD.search(_one_line(cell)))
 
 
 def emails_in(text):
