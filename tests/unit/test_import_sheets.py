@@ -1,6 +1,6 @@
 """Whole sheets: which delimiter, which row is taken for the headings, which columns are never read.
 
-Every layout of the three reviews of the import, and towing and rental exports like them. Made-up
+Every layout of the reviews of the import, and towing and rental exports like them. Made-up
 data only. Nothing here needs a database or a reading process.
 """
 
@@ -45,6 +45,17 @@ def above(*over):
 ANN = ["Ann Lee", "(904) 555-0111", "1 Main St, Jax, FL", "Trencher", "Cash", "Cash"]
 WALK = ["Walk-in", "", "2 Oak St, Jax, FL", "Plate Compactor", "Credit Card", "Gift Card"]
 STORE = ["Customer Name", "Phone", "Address", "Equipment", "Payment Type", "Deposit Type"]
+
+
+PEOPLE_ROWS = [
+    ["R-101", "Ann Lee", "(904) 555-0111", "X000-111-22-333", "4/5/1980"],
+    ["R-102", "Bo Park", "(904) 555-0112", "X000-444-55-666", "6/7/1975"],
+]
+
+
+def two_lines(upper, lower):
+    """Headings written over two lines, over two people."""
+    return [upper.split("~"), lower.split("~"), *PEOPLE_ROWS]
 
 
 def walk_in(at, people=30):
@@ -101,6 +112,18 @@ Lee, Bo~904-555-0100~a@example.com~a; b; c; d; e
     ("headings of two lines, both filled", COMMA, 1, ["Driver", "Date"], [
         ["Customer", "Phone", "Driver", "Date"], ["Name", "Number", "License", "of Birth"], PERSON,
     ]),
+    # A name or phone column written over two lines as well.
+    ("two lines, a name column too", ALL, 1, ["Driver", "Date of"], two_lines(
+        "Contract~Customer~Phone~Driver~Date of", "~Name~~License~Birth")),
+    ("two lines, contact over name", ALL, 1, ["Driver", "Date of"], two_lines(
+        "Contract~Contact~Phone~Driver~Date of", "Number~Name~~License~Birth")),
+    ("two lines, a phone column too", ALL, 1, ["Driver", "Date of"], two_lines(
+        "Contract~Customer Name~Phone~Driver~Date of", "~~Number~License~Birth")),
+    ("two lines, name, vehicle and state", ALL, 1, ["Vehicle", "DL"], two_lines(
+        "Contract~Customer~Phone~Vehicle~DL", "~Name~~Plate~State")),
+    ("two lines, type and address under usual names", ALL, 1, ["Driver"], two_lines(
+        "Customer~Phone~E-mail~Driver~Contact~Renter",
+        "Type~No.~Address~License~Phone Number~E-mail")),
     ("card in the data", COMMA, 2, [], lines("""
 Card payments
 Name~Phone~Reason~Notes
@@ -324,6 +347,13 @@ PRIVATE_COLUMNS = {
 # Headings written over two lines: (upper, lower, value).
 SPLIT_ABOVE = [("Driver License", "Number", "B1-555"), ("Date of Birth", "Date", "1980-02-03")]
 SPLIT_UNDER = [("Driver", "License", "B1-555"), ("Date of", "Birth", "1980-02-03")]
+# A name, phone or email heading written over two lines: the first word stays in the heading row.
+WRAPPED = {
+    name: tuple(name.split(" ", 1))
+    for name in (*NAME_HEADINGS, *PHONE_HEADINGS, *EMAIL_HEADINGS, "Customer Type")
+    if name.startswith(("Customer ", "Contact ", "Renter ", "Phone ", "Mobile ", "Email "))
+    and name != "Renter Tel."  # "Tel." is not a word that is known to finish a heading
+}
 TITLES = [
     ["King Heavy Equipment - Call History"],
     ["Dates: 01/01/2026 to 06/30/2026"],
@@ -376,7 +406,11 @@ def generate(seed):
     block = [*top, headings]
     if kind == "split under":
         words = {upper: lower for upper, lower, _ in split}
-        block.append([words.get(name, "") for name in headings])
+        under = [words.get(name, "") for name in headings]
+        for index, name in enumerate(headings):
+            if name in WRAPPED and pick.random() < 0.5:
+                headings[index], under[index] = WRAPPED[name]
+        block.append(under)
 
     def cell(values, number):
         if values == "phone":
@@ -412,6 +446,8 @@ def test_the_sheets_that_are_generated_are_of_every_kind():
                    for sheet, row, _, _ in made
                    for phone in PHONE_HEADINGS if phone in sheet[row - 1])  # fmt: skip
     assert walk_ins > 40  # the first row under the headings has no phone
+    wrapped = {second for _, second in WRAPPED.values()}
+    assert sum(bool(wrapped & set(sheet[row])) for sheet, row, _, _ in made) > 30  # two lines
 
 
 def test_the_row_under_the_headings_is_the_second_line_only_without_digits_and_values():
@@ -419,3 +455,5 @@ def test_the_row_under_the_headings_is_the_second_line_only_without_digits_and_v
     assert mapping.locked_columns([headings, ["", "", "License", "Birth"]], 0) == [0, 0, 1, 1]
     assert mapping.locked_columns([headings, ["Walk-in", "", "Card", ""]], 0) == [0, 0, 0, 0]
     assert mapping.locked_columns([headings, ["", "", "Card 2", ""]], 0) == [0, 0, 0, 0]
+    assert mapping.locked_columns([headings, ["Name", "No.", "License", ""]], 0) == [0, 0, 1, 0]
+    assert mapping.locked_columns([headings, ["", "Cell", "Card", ""]], 0) == [0, 0, 0, 0]

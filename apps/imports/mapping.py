@@ -80,6 +80,8 @@ _HEADINGS = {
 }
 # Headings that may hold a name or a number: what is in the column decides first.
 _VAGUE = {"contact": "full_name", "customer": "full_name"}
+# Words that finish a heading written over two lines, such as "Customer" over "Name".
+_ENDINGS = {"name", "number", "no", "address", "phone", "email", "e", "mail", "type", "id"}
 _BETWEEN_ADDRESSES = re.compile(r"[\s<>(),;:\"']+")
 
 
@@ -153,14 +155,15 @@ def guess_header(rows):
 def _second_line(under, headings):
     """Is the line under the headings more of them, and not the first row of data?
 
-    It holds no digit or address, and either fills every column that is headed or leaves every
-    usual one empty. A person without a phone does neither.
+    It holds no digit or address, and either fills every column that is headed or writes nothing
+    but the end of a heading (see _ENDINGS) in the usual ones. A person without a phone does
+    neither.
     """
     if _has_address(under) or any(c.isdigit() for cell in under for c in cell):
         return False
     pairs = list(zip(under, headings, strict=True))
-    return all(value for value, name in pairs if name) or not any(
-        value for value, name in pairs if _usual(name)
+    return all(value for value, name in pairs if name) or all(
+        set(_key(value).split()) <= _ENDINGS for value, name in pairs if _usual(name)
     )
 
 
