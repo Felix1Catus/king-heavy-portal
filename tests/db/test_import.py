@@ -138,11 +138,34 @@ def test_a_utf8_file_with_a_byte_order_mark():
     assert read.read(data, "a.csv")[0][0] == "Name"
 
 
+WORDY_TITLE = ["Call Report", "From January", "To February"]
+
+
 def test_the_header_row_guess():
     titles = [["Report"], ["From", "2026"], []]
     assert read.guess_header([*titles, ["Name", "Phone", "Email"]]) == 3
     assert read.guess_header([["Name", "Phone"], ["Ann", "9045550100"]]) == 0  # no better row
     assert read.guess_header([["x"]] * 20 + [["a", "b", "c"]]) == 0  # only 20 rows are searched
+    # Two column names we know beat an earlier line of words.
+    named = ["Name", "Phone", "Driver License #", "DOB"]
+    person = ["Ann Lee", "904-555-0100", "B1001-555-00", "1980-02-03"]
+    assert read.guess_header([WORDY_TITLE, named, person]) == 1
+    assert (
+        read.guess_header([["Caller", "Tel", "Town"], ["Kevin Ray", "904-555-0100", "Irvine"]]) == 0
+    )
+
+
+def test_a_wordy_title_line_does_not_unlock_the_private_columns(upload, client):
+    named = ["Name", "Phone", "Driver License #", "DOB"]
+    person = ["Ann Lee", "904-555-0100", "B1001-555-00", "1980-02-03"]
+    batch = upload("titled.csv", csv_bytes([WORDY_TITLE, named, person]))
+    assert batch.mapping_used == {"sheet": 0, "header_row": 2}
+    form = mapping_form(client, batch)
+    assert form.fields["column_2"].disabled
+    assert form.fields["column_3"].disabled
+    html = client.get(page(batch)).content.decode()
+    assert "B1001-555-00" not in html
+    assert "1980-02-03" not in html
 
 
 def test_blank_and_repeated_headings_get_names():
@@ -461,13 +484,13 @@ def test_other_headings_are_filled_from_matching_names(upload, submit, client):
 
 
 def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, client):
-    rows = [["Fleet", "Call", "Report"], ["Name", "Phone", "Why"], ["Ann", "904-555-0100", "Rent"]]
+    rows = [["Fleet", "Call", "Report"], ["Name", "Tel", "Why"], ["Ann", "904-555-0100", "Rent"]]
     batch = upload("odd.csv", csv_bytes(rows))
-    assert batch.mapping_used["header_row"] == 1  # the guess is wrong here
+    assert batch.mapping_used["header_row"] == 1  # wrong: only one heading is a name we know
     client.post(page(batch), {"action": "reread", "sheet": 0, "header_row": 2})
-    assert mapping_form(client, batch).sheet.names == ["Name", "Phone", "Why"]
+    assert mapping_form(client, batch).sheet.names == ["Name", "Tel", "Why"]
     submit(batch, rule=("why", ["rent"]))
-    assert batch.rows.get().raw == {"Name": "Ann", "Phone": "904-555-0100"}
+    assert batch.rows.get().raw == {"Name": "Ann", "Tel": "904-555-0100"}
 
     again = upload("odd.csv", csv_bytes(rows))
     assert again.mapping_used["header_row"] == 2

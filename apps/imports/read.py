@@ -13,6 +13,8 @@ from datetime import date, datetime, time
 
 from python_calamine import CalamineWorkbook
 
+from . import mapping
+
 EXTENSIONS = (".csv", ".xlsx", ".xls")
 MAX_BYTES = 10 * 1024 * 1024
 MAX_UNZIPPED = 100 * 1024 * 1024
@@ -162,8 +164,15 @@ def filled_below(rows, header):
 
 
 def guess_header(rows):
-    """The first of 20 rows with three or more cells of words."""
-    for index, row in enumerate(rows[:HEADER_SEARCH]):
+    """The first of 20 rows that looks like column names, else with three or more cells of words.
+
+    Taking a wordy title line for the headings would leave the private columns below it unlocked.
+    """
+    top = rows[:HEADER_SEARCH]
+    for index, row in enumerate(top):
+        if mapping.looks_like_headings(row):
+            return index
+    for index, row in enumerate(top):
         if sum(any(c.isalpha() for c in cell) for cell in row) >= 3:
             return index
     return 0

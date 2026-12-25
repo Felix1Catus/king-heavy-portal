@@ -71,6 +71,16 @@ def locked(heading):
     return bool(LOCKED.search(heading))
 
 
+def _key(heading):
+    return " ".join(re.sub(r"[^a-z]+", " ", heading.casefold()).split())
+
+
+def looks_like_headings(row):
+    """Two or more column names we know or never read, and no phone number or email address."""
+    known = sum(locked(cell) or _key(cell) in _HEADINGS or _key(cell) in _VAGUE for cell in row)
+    return known >= 2 and not any(normalize.phones(cell) or emails_in(cell) for cell in row)
+
+
 def emails_in(text):
     found = (normalize.email(token) for token in _EMAIL_IN_TEXT.findall(text))
     return list(dict.fromkeys(address for address in found if address))
@@ -80,7 +90,7 @@ def suggest(heading, values):
     """A target for a column, from its heading, else from what 60% of its cells are."""
     if locked(heading):
         return IGNORE
-    key = " ".join(re.sub(r"[^a-z]+", " ", heading.casefold()).split())
+    key = _key(heading)
     if target := _HEADINGS.get(key):
         return target
     cells = [value for value in values if value]
