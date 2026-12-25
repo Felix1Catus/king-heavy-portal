@@ -2,7 +2,7 @@
 
 from procrastinate.contrib.django import app
 
-from . import read, services
+from . import preview, read, services
 from .models import ImportBatch
 
 # rescue_stalled gives a dead worker's job to another: a file that keeps killing workers must stop.
@@ -32,3 +32,11 @@ def read_upload(context, batch_id):
     batch = ImportBatch.objects.filter(pk=batch_id, status=ImportBatch.Status.UPLOADED).first()
     if batch:
         _run(context, batch, services.read_upload)
+
+
+# The lock: one import at a time works out or writes its rows.
+@app.task(name="imports.preview_import", lock="import", pass_context=True)
+def preview_import(context, batch_id):
+    batch = ImportBatch.objects.filter(pk=batch_id).first()
+    if batch:
+        _run(context, batch, preview.preview)

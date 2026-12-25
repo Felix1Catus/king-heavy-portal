@@ -1,0 +1,72 @@
+"""A18 to A21: the import in a real browser, under the admin CSP policy."""
+
+import threading
+from pathlib import Path
+
+import pytest
+from django.db import connections
+from playwright.sync_api import expect
+
+from apps.imports.models import ImportBatch
+from tests.conftest import empty_queue, run_due_jobs
+
+pytestmark = pytest.mark.browser
+
+FIXTURES = Path(__file__).parents[1] / "db" / "fixtures" / "imports"
+
+
+@pytest.fixture
+def work(transactional_db):
+    """Run the queued jobs as a worker would: in a thread, as Playwright holds this one's loop."""
+    empty_queue()
+
+    def run():
+        errors = []
+
+        def target():
+            try:
+                run_due_jobs()
+            except BaseException as error:  # pragma: no cover - reported below
+                errors.append(error)
+            finally:
+                connections.close_all()
+
+        thread = threading.Thread(target=target)
+        thread.start()
+        thread.join(timeout=60)
+        assert not thread.is_alive()
+        assert errors == []
+
+    return run
+
+
+def upload(page, open_page, work, name):
+    open_page("imports/importbatch/add/")
+    page.set_input_files("input[type=file]", FIXTURES / name)
+    page.get_by_role("button", name="Upload", exact=True).click()
+    expect(page.get_by_text("A background job is working on the file")).to_be_visible()
+    work()  # the page refreshes itself and finds it done
+    expect(page.get_by_text("Which rows are rentals?")).to_be_visible(timeout=10_000)
+    return ImportBatch.objects.order_by("-pk").first()
+
+
+def test_the_import_screens_work(work, page, owner_page, errors):
+    open_page, clean = owner_page
+    batch = upload(page, open_page, work, "calls.xlsx")
+    clean()
+    expect(page.get_by_text("Never read").first).to_be_visible()
+    expect(page.locator("select[name=column_11]")).to_be_disabled()  # VIN
+
+    page.locator("select[name=rule_column]").select_option("reason")
+    page.get_by_role("button", name="Show its values").click()
+    page.get_by_label("Equipment Rental (10 rows)").check()
+    clean()
+    page.get_by_role("button", name="Preview").click()
+    expect(page.get_by_text("A background job is working on the file")).to_be_visible()
+    clean()
+    work()
+    expect(page.get_by_text("3 left out as not rentals")).to_be_visible(timeout=10_000)
+    batch.refresh_from_db()
+    assert batch.status == "ready"
+    clean()
+    assert errors == []

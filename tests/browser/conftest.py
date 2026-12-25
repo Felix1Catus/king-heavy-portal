@@ -1,6 +1,11 @@
 import os
 
 import pytest
+from django.core.cache import cache
+from django.test import Client
+
+from apps.accounts.models import User
+from tests.conftest import enrol
 
 
 @pytest.fixture(scope="session")
@@ -36,3 +41,23 @@ def errors(page):
     # The pages link no icon; the browser's own guess would log a 404 that is not ours to test.
     page.route("**/favicon.ico", lambda route: route.fulfill(status=204))
     return found
+
+
+@pytest.fixture
+def owner_page(page, live_server):
+    """A browser signed in as the owner. Returns (open(path), clean())."""
+    cache.clear()
+    owner = User.objects.create_superuser("owner@example.com", "a-long-test-password")
+    enrol(owner)
+    client = Client()
+    client.force_login(owner)
+    session = client.cookies["sessionid"].value
+    page.context.add_cookies([{"name": "sessionid", "value": session, "url": live_server.url}])
+
+    def open_page(path):
+        page.goto(f"{live_server.url}/admin/{path}")
+
+    def clean():
+        assert page.evaluate("window.violations") == []
+
+    return open_page, clean

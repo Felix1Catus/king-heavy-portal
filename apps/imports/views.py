@@ -12,9 +12,13 @@ from unfold.views import UnfoldModelAdminViewMixin
 
 from apps.core import activity, jobs
 
-from . import read, services, tasks
-from .forms import UploadForm
+from . import mapping, read, services, tasks
+from .forms import MappingForm, SheetForm, UploadForm
 from .models import ImportBatch
+
+Status = ImportBatch.Status
+WORKING = (Status.MAPPED, Status.PREVIEWING, Status.COMMITTING)
+BUSY = "This import is being worked on or has been imported. Nothing was changed."
 
 
 class UploadView(UnfoldModelAdminViewMixin, FormView):
@@ -60,17 +64,96 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             raise Http404
         return batch
 
+    def step(self, batch):
+        """Which part of the page is shown."""
+        read_once = bool(batch.file) and "header_row" in batch.mapping_used
+        if batch.status in WORKING or (batch.status == Status.UPLOADED and not read_once):
+            return "working"
+        if read_once and batch.status in services.EDITABLE:
+            asked = self.request.method == "POST" or self.request.GET.get("step") == "map"
+            if batch.status != Status.READY or asked:
+                return "map"
+        return batch.status  # ready, done, or failed with nothing left to do
+
     def get_context_data(self, **kwargs):
-        batch = self.batch()
-        context = super().get_context_data(batch=batch, **kwargs)
-        header = batch.mapping_used.get("header_row")
-        # Read by a worker, and not yet being worked on again.
-        context["working"] = batch.status == ImportBatch.Status.UPLOADED and not header
-        if batch.status == ImportBatch.Status.UPLOADED and header:
-            try:
-                rows = services.sheet_rows(batch)
-            except read.Unreadable as error:
-                context["problem"] = str(error)
-            else:
-                context["headings"] = read.headings(rows[header - 1])
+        batch = kwargs.pop("batch", None) or self.batch()
+        step = self.step(batch)
+        context = super().get_context_data(batch=batch, step=step, **kwargs)
+        if step != "map":
+            return context
+        try:
+            data = batch.read_file()
+            sheets = read.sheet_names(data, batch.file.name)
+            context["sheet_form"] = SheetForm(sheets=sheets, initial=batch.mapping_used)
+            sheet = services.load_sheet(batch)
+        except read.Unreadable as error:
+            context["problem"] = str(error)
+            return context
+        context["sheet"] = sheet
+        if "form" not in context:
+            columns, rules = services.saved_mapping(sheet)
+            context["form"] = MappingForm(sheet=sheet, initial=self.initial(columns, rules))
         return context
+
+    @staticmethod
+    def initial(columns, rules):
+        initial = {f"column_{index}": target for index, target in enumerate(columns)}
+        initial["rule_all"] = rules.get("all", False)
+        initial["rule_column"] = rules.get("column", "")
+        initial["rule_values"] = rules.get("values", [])
+        return initial
+
+    def post(self, request, *args, **kwargs):
+        batch = self.batch()
+        here = redirect("admin:imports_importbatch_change", batch.pk)
+        if batch.status not in services.EDITABLE or not batch.file:
+            messages.error(request, BUSY)
+            return here
+        if request.POST.get("action") == "reread":
+            self.reread(batch)
+            return here
+        try:
+            sheet = services.load_sheet(batch)
+        except (read.Unreadable, KeyError):
+            return here  # the page says why
+        if request.POST.get("headings") != sheet.signature:
+            messages.error(request, "The headings are not the ones shown. Check the columns again.")
+            return here
+        if request.POST.get("action") == "values":
+            return self.render_to_response(
+                self.get_context_data(batch=batch, form=self.values_form(sheet))
+            )
+        columns, _ = services.saved_mapping(sheet)
+        form = MappingForm(request.POST, sheet=sheet, initial=self.initial(columns, {}))
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(batch=batch, form=form))
+        data = form.cleaned_data
+        if not services.start_preview(batch, sheet, data["columns"], data["rules"]):
+            messages.error(request, BUSY)
+        return here
+
+    def values_form(self, sheet):
+        """The same page again, now listing the values of the chosen rule column."""
+        posted = self.request.POST
+        columns = [
+            posted.get(f"column_{index}", mapping.IGNORE) for index in range(len(sheet.names))
+        ]
+        column = posted.get("rule_column", "")
+        _, saved = services.saved_mapping(sheet)
+        ticked = posted.getlist("rule_values") or (
+            saved.get("values", []) if saved.get("column") == column else []
+        )
+        rules = {"column": column, "values": ticked, "all": bool(posted.get("rule_all"))}
+        return MappingForm(sheet=sheet, initial=self.initial(columns, rules))
+
+    def reread(self, batch):
+        """Another sheet or heading row."""
+        try:
+            sheets = read.sheet_names(batch.read_file(), batch.file.name)
+        except read.Unreadable:
+            return
+        form = SheetForm(self.request.POST, sheets=sheets)
+        if not form.is_valid():
+            messages.error(self.request, "Choose a row from 1 to 20.")
+            return
+        services.change_sheet(batch, form.cleaned_data["sheet"], form.cleaned_data["header_row"])

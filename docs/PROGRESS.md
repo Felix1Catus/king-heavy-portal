@@ -298,3 +298,18 @@ file is warned about; Staff are refused; a file that keeps stopping the worker i
 `make_fixtures.py`. An `.xls` or `.xlsx` saved by Excel itself (they are written by xlwt and openpyxl).
 The shared upload folder between containers (the compose smoke test covers it, and images do not build
 here).
+
+### A19: import, column mapping and rentals-only rule
+| done when | proof | result |
+|---|---|---|
+| reordered headers reuse the mapping | `tests/db/test_import.py::test_reordered_headings_reuse_the_mapping` (`calls_newer.csv`) | passed |
+| licence, VIN, DOB columns cannot be mapped | `test_private_headings_are_locked`, `test_private_columns_cannot_be_mapped_or_used_as_the_rule` (also posted by hand) | passed |
+| excluded rows store empty raw | `test_excluded_rows_store_nothing_and_others_only_mapped_columns` | passed |
+
+**Tested:** targets suggested from headings and cells; other headings pre-filled from matching names;
+private cells never in the mapping page; the rule is mandatory and its values are listed with counts;
+a heading row other than the guess is remembered; another sheet of a workbook can be read; a stale or
+finished import is refused; upload, mapping and preview button in Chromium under the admin policy
+(`tests/browser/test_import_screens.py`).
+**Not tested:** real Towbook headings (X4), so the suggestions and the locked words are untried on them.
+WebKit and phones.

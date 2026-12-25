@@ -3,39 +3,15 @@
 from pathlib import Path
 
 import pytest
-from django.core.cache import cache
-from django.test import Client
 from playwright.sync_api import expect
 
-from apps.accounts.models import User
 from apps.catalog.models import Attachment, Equipment, ZipCode
 from apps.consent.models import Suppression
 from apps.contacts.models import Contact, Group
 from apps.contacts.services import add_method
 from apps.messaging.models import Template
-from tests.conftest import enrol
 
 pytestmark = pytest.mark.browser
-
-
-@pytest.fixture
-def owner_page(page, live_server):
-    """A browser signed in as the owner. Returns (open(path), clean())."""
-    cache.clear()
-    owner = User.objects.create_superuser("owner@example.com", "a-long-test-password")
-    enrol(owner)
-    client = Client()
-    client.force_login(owner)
-    session = client.cookies["sessionid"].value
-    page.context.add_cookies([{"name": "sessionid", "value": session, "url": live_server.url}])
-
-    def open_page(path):
-        page.goto(f"{live_server.url}/admin/{path}")
-
-    def clean():
-        assert page.evaluate("window.violations") == []
-
-    return open_page, clean
 
 
 def test_the_catalog_screens_work(page, owner_page, errors):

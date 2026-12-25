@@ -25,9 +25,7 @@ def media_root(settings, tmp_path):
     return settings.MEDIA_ROOT
 
 
-# A flush skips Procrastinate's tables and drops rows that migrations seeded, hence both.
-@pytest.fixture
-def clean_queue(transactional_db, django_db_serialized_rollback):
+def empty_queue():
     with connection.cursor() as cursor:
         cursor.execute(
             "TRUNCATE procrastinate_jobs, procrastinate_events,"
@@ -35,21 +33,28 @@ def clean_queue(transactional_db, django_db_serialized_rollback):
         )
 
 
-@pytest.fixture
-def run_jobs(clean_queue):
-    """Call it to run every job that is due, as a worker would, then return.
+def run_due_jobs():
+    """Run every job that is due, as a worker would, then return.
 
     Periodic tasks are cleared so that sweeps and heartbeats stay out of tests.
     """
+    with (
+        mock.patch.dict(app.periodic_registry.periodic_tasks, clear=True),
+        app.replace_connector(app.connector.get_worker_connector()) as worker_app,
+    ):
+        worker_app.run_worker(wait=False, install_signal_handlers=False, listen_notify=False)
 
-    def run():
-        with (
-            mock.patch.dict(app.periodic_registry.periodic_tasks, clear=True),
-            app.replace_connector(app.connector.get_worker_connector()) as worker_app,
-        ):
-            worker_app.run_worker(wait=False, install_signal_handlers=False, listen_notify=False)
 
-    return run
+# A flush skips Procrastinate's tables and drops rows that migrations seeded, hence both.
+@pytest.fixture
+def clean_queue(transactional_db, django_db_serialized_rollback):
+    empty_queue()
+
+
+@pytest.fixture
+def run_jobs(clean_queue):
+    """Call it to run every due job (see run_due_jobs)."""
+    return run_due_jobs
 
 
 PASSWORD = "correct-horse-battery-staple"

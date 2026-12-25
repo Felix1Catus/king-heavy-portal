@@ -10,8 +10,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.core.models import ActivityEvent
-from apps.imports import read
-from apps.imports.models import ImportBatch
+from apps.imports import mapping, read
+from apps.imports.models import ImportBatch, ImportMapping, ImportRow
 
 FIXTURES = Path(__file__).parent / "fixtures" / "imports"
 FORMATS = ("calls.xlsx", "calls.xls", "calls_cp1252.csv")
@@ -90,7 +90,7 @@ def test_each_format_is_uploaded_and_read(upload, client, name):
     assert rows[16][HEADINGS.index("Notes")] == "Wants the 35P’s bucket"
 
     response = client.get(page(batch))
-    assert b"13 rows below the headings in row 4" in response.content
+    assert b"13 rows below the headings." in response.content
 
 
 def test_the_cp1252_fixture_is_not_utf8():
@@ -223,3 +223,282 @@ def test_a_file_that_keeps_stopping_the_worker_is_given_up(upload, run_jobs):
     batch.refresh_from_db()
     assert batch.status == "failed"
     assert "stopped several times" in batch.error
+
+
+# A19: column mapping and the rentals-only rule
+
+RENTALS = ("reason", ["equipment rental"])
+PRIVATE = ["Driver License #", "Plate", "VIN", "DOB"]
+
+
+def mapping_form(client, batch):
+    return client.get(page(batch) + "?step=map").context["form"]
+
+
+def offered(form):
+    """{heading: target} as the screen proposes it."""
+    return {name: form[f"column_{i}"].value() for i, name in enumerate(form.sheet.names)}
+
+
+@pytest.fixture
+def submit(client, run_jobs):
+    """Press Preview on the mapping screen as it is offered, with the given changes."""
+
+    def send(batch, rule=RENTALS, change=None, *, work=True):
+        form = mapping_form(client, batch)
+        columns = offered(form) | (change or {})
+        data = {"action": "preview", "headings": form.sheet.signature}
+        data |= {f"column_{i}": columns[name] for i, name in enumerate(form.sheet.names)}
+        if rule == "all":
+            data["rule_all"] = "on"
+        elif rule:
+            data["rule_column"], data["rule_values"] = rule
+        response = client.post(page(batch), data)
+        if work:
+            run_jobs()
+            batch.refresh_from_db()
+        return response
+
+    return send
+
+
+@pytest.mark.parametrize(
+    "heading",
+    ["Driver License #", "Licence No", "Credit Card", "VIN", "Vehicle Vin", "Plate", "DOB",
+     "Date of Birth", "D.O.B.", "SSN", "Social Security", "DL #", "D/L", "Lic No"],
+)  # fmt: skip
+def test_private_headings_are_locked(heading):
+    assert mapping.locked(heading)
+    assert mapping.suggest(heading, ["904-555-0100"]) == "ignore"  # whatever is in them
+
+
+@pytest.mark.parametrize("heading", ["Phone", "Contact Name", "Notes", "Reason", "Bill To"])
+def test_other_headings_are_not_locked(heading):
+    assert not mapping.locked(heading)
+
+
+def test_targets_are_suggested_from_headings_and_cells():
+    assert mapping.suggest("Phone (2)", []) == "phone"
+    assert mapping.suggest("E-mail Address", []) == "email"
+    numbers = ["904-555-0100", "(904) 555-0101", "n/a"]
+    assert mapping.suggest("Reach at", numbers) == "phone"
+    assert mapping.suggest("Customer", numbers) == "phone"  # a vague heading: the cells decide
+    assert mapping.suggest("Customer", ["Ann Lee", "Bo Ray"]) == "full_name"
+    assert mapping.suggest("Misc", ["a@example.com", "b@example.com"]) == "email"
+    assert mapping.suggest("Misc", ["Ann 904-555-0100", "bo@example.com call"]) == "contact_text"
+    assert mapping.suggest("Call #", ["1001", "1002"]) == "ignore"
+    assert mapping.suggest("Date", ["2026-01-24", "2026-01-25"]) == "ignore"
+
+
+def test_the_mapping_screen_offers_targets_and_hides_private_cells(upload, client):
+    batch = upload("calls.xlsx")
+    response = client.get(page(batch))
+    columns = offered(response.context["form"])
+    assert columns == {
+        "Call #": "ignore", "Date": "ignore", "Reason": "ignore", "Bill To": "ignore",
+        "Contact Name": "full_name", "Phone": "phone", "Alternate Phone": "phone",
+        "Email": "email", "Company": "company", "Driver License #": "ignore", "Plate": "ignore",
+        "VIN": "ignore", "DOB": "ignore", "Notes": "note",
+    }  # fmt: skip
+    html = response.content.decode()
+    assert "marcus.bell@example.com" in html  # a sample
+    for secret in ("B1001-555-00", "FAKE1001", "1FAKEVIN000001001", "1980-02-03"):
+        assert secret not in html
+    assert html.count("Never read") == 4
+
+
+def test_private_columns_cannot_be_mapped_or_used_as_the_rule(upload, submit, client):
+    batch = upload("calls.xlsx")
+    form = mapping_form(client, batch)
+    for name in PRIVATE:
+        assert form.fields[f"column_{HEADINGS.index(name)}"].disabled
+        assert name not in dict(form.fields["rule_column"].choices).values()
+
+    submit(batch, change=dict.fromkeys(PRIVATE, "note"))  # posted anyway
+    assert batch.status == "ready"
+    saved = ImportMapping.objects.get()
+    assert [saved.columns[name.casefold()] for name in PRIVATE] == ["ignore"] * 4
+    stored = str(list(ImportRow.objects.values_list("raw", flat=True)))
+    assert "FAKEVIN" not in stored
+    assert "1980-02-03" not in stored
+
+    response = submit(batch, rule=("vin", ["1fakevin000001001"]))  # mapped before: a new try
+    html = response.content.decode()
+    assert "Say which rows are rentals" in html  # the mapping page again, with its errors
+    assert response.context["form"]["rule_column"].errors
+    assert "FAKEVIN" not in html
+
+
+def test_the_rental_values_of_the_rule_column_are_listed(upload, client):
+    batch = upload("calls.xlsx")
+    form = mapping_form(client, batch)
+    data = {"action": "values", "headings": form.sheet.signature, "rule_column": "reason"}
+    data |= {f"column_{i}": target for i, target in enumerate(offered(form).values())}
+    response = client.post(page(batch), data)
+    assert response.context["form"].fields["rule_values"].choices == [
+        ("", "(empty) (1 row)"),
+        ("equipment rental", "Equipment Rental (10 rows)"),
+        ("impound", "Impound (1 row)"),
+        ("tow", "Tow (1 row)"),
+    ]
+    assert not response.context["form"].errors  # asking for values is not submitting
+
+
+@pytest.mark.parametrize(
+    ("rule", "why"),
+    [
+        (None, "Say which rows are rentals"),
+        (("reason", []), "Tick the values that are rentals"),
+        (("reason", ["tow "]), "Show the values of this column"),
+    ],
+)
+def test_the_row_rule_is_mandatory(upload, submit, rule, why):
+    batch = upload("calls.xlsx")
+    response = submit(batch, rule=rule)
+    assert why in response.content.decode()
+    assert batch.status == "uploaded"
+    assert not ImportRow.objects.exists()
+
+
+def test_a_column_to_reach_people_by_is_required(upload, submit):
+    batch = upload("calls.xlsx")
+    change = dict.fromkeys(["Phone", "Alternate Phone", "Email"], "ignore")
+    assert "holds a phone number or an email" in submit(batch, change=change).content.decode()
+    assert batch.status == "uploaded"
+
+
+def test_excluded_rows_store_nothing_and_others_only_mapped_columns(upload, submit):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    assert (batch.status, batch.error) == ("ready", "")
+    rows = {row.row_number: row for row in batch.rows.all()}
+    assert sorted(rows) == [*range(5, 16), 17, 18]  # spreadsheet rows; 16 is empty
+    for number in (6, 15, 18):  # tow, impound, no reason
+        assert (rows[number].outcome, rows[number].raw, rows[number].parsed) == ("excluded", {}, {})
+    assert rows[5].raw == {
+        "Contact Name": "Marcus Bell",
+        "Phone": "(904) 555-0110",
+        "Email": "marcus.bell@example.com",
+        "Company": "Bell Grading LLC",
+        "Notes": "317G for a week",
+    }
+    assert batch.counts["excluded"] == 3
+    stored = str(list(batch.rows.values_list("raw", "parsed")))
+    for left_out in ("Tina Tow", "0111", "0118", "Owner Unknown", "0124"):
+        assert left_out not in stored
+
+
+def test_every_row_can_be_said_to_be_a_rental(upload, submit):
+    batch = upload("calls.xlsx")
+    submit(batch, rule="all")
+    assert batch.counts["excluded"] == 0
+    assert batch.rows.get(row_number=6).raw["Phone"] == "904-555-0111"
+
+
+def test_reordered_headings_reuse_the_mapping(upload, submit, client):
+    first = upload("calls.xlsx")
+    submit(first, change={"Bill To": "tag", "Company": "ignore"})
+
+    second = upload("calls_newer.csv")
+    form = mapping_form(client, second)
+    assert form.sheet.names != HEADINGS
+    assert sorted(form.sheet.names) == sorted(HEADINGS)
+    assert offered(form)["Bill To"] == "tag"
+    assert offered(form)["Company"] == "ignore"  # not the suggestion
+    assert offered(form)["Phone"] == "phone"
+    assert form["rule_column"].value() == "reason"
+    assert form["rule_values"].value() == ["equipment rental"]
+    submit(second, rule=("reason", form["rule_values"].value()))
+    assert ImportMapping.objects.count() == 1
+
+
+def test_other_headings_are_filled_from_matching_names(upload, submit, client):
+    submit(upload("calls.xlsx"), change={"Bill To": "tag"})
+    other = upload("other.csv", csv_bytes([["bill to", "Phone", "Extra"], ["Cash", "", "x"]]))
+    form = mapping_form(client, other)
+    assert offered(form) == {"bill to": "tag", "Phone": "phone", "Extra": "ignore"}
+    assert form["rule_column"].value() == ""  # the rule belongs to the headings it was made for
+
+
+def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, client):
+    rows = [["Fleet", "Call", "Report"], ["Name", "Phone", "Why"], ["Ann", "904-555-0100", "Rent"]]
+    batch = upload("odd.csv", csv_bytes(rows))
+    assert batch.mapping_used["header_row"] == 1  # the guess is wrong here
+    client.post(page(batch), {"action": "reread", "sheet": 0, "header_row": 2})
+    assert mapping_form(client, batch).sheet.names == ["Name", "Phone", "Why"]
+    submit(batch, rule=("why", ["rent"]))
+    assert batch.rows.get().raw == {"Name": "Ann", "Phone": "904-555-0100"}
+
+    again = upload("odd.csv", csv_bytes(rows))
+    assert again.mapping_used["header_row"] == 2
+
+
+def two_sheets():
+    """A minimal workbook: a cover sheet, then the list."""
+
+    def sheet(rows):
+        cells = "".join(
+            "<row>" + "".join(f'<c t="inlineStr"><is><t>{v}</t></is></c>' for v in row) + "</row>"
+            for row in rows
+        )
+        return f'<worksheet xmlns="{main}"><sheetData>{cells}</sheetData></worksheet>'
+
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    package = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+    def rels(*targets):
+        links = "".join(
+            f'<Relationship Id="rId{n}" Type="{office}/{kind}" Target="{target}"/>'
+            for n, (kind, target) in enumerate(targets, 1)
+        )
+        return f'<Relationships xmlns="{package}">{links}</Relationships>'
+
+    parts = {
+        "[Content_Types].xml": (
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="xml" ContentType="application/xml"/></Types>'
+        ),
+        "_rels/.rels": rels(("officeDocument", "xl/workbook.xml")),
+        "xl/workbook.xml": (
+            f'<workbook xmlns="{main}" xmlns:r="{office}"><sheets>'
+            '<sheet name="Cover" sheetId="1" r:id="rId1"/>'
+            '<sheet name="Calls" sheetId="2" r:id="rId2"/></sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": rels(
+            ("worksheet", "worksheets/sheet1.xml"), ("worksheet", "worksheets/sheet2.xml")
+        ),
+        "xl/worksheets/sheet1.xml": sheet([["Made for the office"]]),
+        "xl/worksheets/sheet2.xml": sheet(
+            [["Name", "Phone", "Email"], ["Ann", "904-555-0100", "a@example.com"]]
+        ),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for name, text in parts.items():
+            archive.writestr(name, text)
+    return buffer.getvalue()
+
+
+def test_another_sheet_of_a_workbook_can_be_read(upload, client):
+    batch = upload("two.xlsx", two_sheets())
+    assert batch.mapping_used == {"sheet": 0, "header_row": 1}  # the first filled one
+    response = client.get(page(batch))
+    assert response.context["sheet_form"].fields["sheet"].choices == [(0, "Cover"), (1, "Calls")]
+    client.post(page(batch), {"action": "reread", "sheet": 1, "header_row": 1})
+    assert mapping_form(client, batch).sheet.names == ["Name", "Phone", "Email"]
+
+
+def test_a_form_for_other_headings_is_refused(upload, client):
+    batch = upload("calls.xlsx")
+    data = {"action": "preview", "headings": "x" * 64, "rule_all": "on", "column_5": "phone"}
+    response = client.post(page(batch), data, follow=True)
+    assert "not the ones shown" in response.content.decode()
+    assert not ImportMapping.objects.exists()
+
+
+def test_a_finished_import_cannot_be_mapped_again(upload, client):
+    batch = upload("calls.xlsx")
+    ImportBatch.objects.filter(pk=batch.pk).update(status="done")
+    response = client.post(page(batch), {"action": "preview"}, follow=True)
+    assert "Nothing was changed" in response.content.decode()
