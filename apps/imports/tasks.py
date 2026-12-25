@@ -29,7 +29,8 @@ def _run(context, batch, work, *, then=ImportBatch.Status.FAILED):
         raise
 
 
-@app.task(name="imports.read_upload", pass_context=True)
+# One at a time: each read may take the reader's whole memory limit (read.MEMORY_LIMIT).
+@app.task(name="imports.read_upload", lock="read", pass_context=True)
 def read_upload(context, batch_id):
     batch = ImportBatch.objects.filter(pk=batch_id, status=ImportBatch.Status.UPLOADED).first()
     if batch:

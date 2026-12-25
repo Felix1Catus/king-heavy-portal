@@ -32,7 +32,7 @@ class UploadForm(forms.Form):
         if upload.size > read.MAX_BYTES:  # before it is read into memory
             raise forms.ValidationError("The file is over 10 MB.")
         try:
-            read.check_size(upload.read())
+            read.check_size(upload.read(), upload.name)
         except read.Unreadable as error:
             raise forms.ValidationError(str(error)) from error
         upload.seek(0)

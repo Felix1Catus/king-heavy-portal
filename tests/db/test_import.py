@@ -182,19 +182,107 @@ def test_the_same_headings_in_another_order_have_one_signature():
     assert read.signature(["Phone", "Name"]) != read.signature(["Phone", "Email"])
 
 
+MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+PACKAGE = "http://schemas.openxmlformats.org/package/2006/relationships"
+
+
+def zipped(parts):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, text in parts.items():
+            archive.writestr(name, text)
+    return buffer.getvalue()
+
+
+def workbook(*sheets):
+    """A minimal .xlsx. Each sheet is (its name, what is inside <worksheet>)."""
+
+    def rels(*targets):
+        links = "".join(
+            f'<Relationship Id="rId{n}" Type="{OFFICE}/{kind}" Target="{target}"/>'
+            for n, (kind, target) in enumerate(targets, 1)
+        )
+        return f'<Relationships xmlns="{PACKAGE}">{links}</Relationships>'
+
+    numbered = list(enumerate(sheets, 1))
+    named = "".join(
+        f'<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>' for n, (name, _) in numbered
+    )
+    parts = {
+        "[Content_Types].xml": (
+            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+            '<Default Extension="xml" ContentType="application/xml"/></Types>'
+        ),
+        "_rels/.rels": rels(("officeDocument", "xl/workbook.xml")),
+        "xl/workbook.xml": (
+            f'<workbook xmlns="{MAIN}" xmlns:r="{OFFICE}"><sheets>{named}</sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": rels(
+            *(("worksheet", f"worksheets/sheet{n}.xml") for n, _ in numbered)
+        ),
+    }
+    for n, (_, inside) in numbered:
+        parts[f"xl/worksheets/sheet{n}.xml"] = f'<worksheet xmlns="{MAIN}">{inside}</worksheet>'
+    return zipped(parts)
+
+
+def ods():
+    """A minimal OpenDocument spreadsheet, which calamine would also open."""
+    office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    content = (
+        f'<office:document-content xmlns:office="{office}" xmlns:table="{table}" '
+        f'xmlns:text="{text}"><office:body><office:spreadsheet><table:table table:name="S">'
+        '<table:table-row><table:table-cell office:value-type="string"><text:p>Phone</text:p>'
+        "</table:table-cell></table:table-row></table:table></office:spreadsheet></office:body>"
+        "</office:document-content>"
+    )
+    manifest = '<m:manifest xmlns:m="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>'
+    return zipped(
+        {
+            "mimetype": "application/vnd.oasis.opendocument.spreadsheet",
+            "META-INF/manifest.xml": manifest,
+            "content.xml": content,
+        }
+    )
+
+
+def two_sheets():
+    """A minimal workbook: a cover sheet, then the list."""
+
+    def rows(*cells):
+        return "<sheetData>{}</sheetData>".format(
+            "".join(
+                "<row>"
+                + "".join(f'<c t="inlineStr"><is><t>{v}</t></is></c>' for v in row)
+                + "</row>"
+                for row in cells
+            )
+        )
+
+    person = ["Ann", "904-555-0100", "a@example.com"]
+    return workbook(
+        ("Cover", rows(["Made for the office"])),
+        ("Calls", rows(["Name", "Phone", "Email"], person)),
+    )
+
+
 def test_only_spreadsheets_are_taken(client, manager):
     assert "Choose a .csv, .xlsx or .xls" in refused(client, "list.pdf", b"%PDF-1.4")
 
 
 def test_a_file_over_10_mb_is_refused(client, manager):
     assert "over 10 MB" in refused(client, "big.csv", b"a" * (read.MAX_BYTES + 1))
-    read.check_size(b"a" * read.MAX_BYTES)
+    read.check_size(b"a" * read.MAX_BYTES, "big.csv")
 
 
 def packed(size, *, declared=None):
     """A small zip that unpacks to `size` bytes, saying it unpacks to `declared`."""
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("xl/workbook.xml", "")
         with archive.open("xl/worksheets/sheet1.xml", "w") as member:
             for start in range(0, size, 1 << 20):
                 member.write(bytes(min(1 << 20, size - start)))
@@ -212,20 +300,56 @@ def test_an_xlsx_that_unpacks_past_100_mb_is_refused(client, manager, declared):
 
 
 def test_an_xlsx_under_the_unpacked_limit_passes_the_check():
-    read.check_size(packed(5 * 1024 * 1024))
+    read.check_size(packed(5 * 1024 * 1024), "a.xlsx")
 
 
-def stretching(to):
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as archive:
-        sheet = f'<worksheet><dimension ref="A1:{to}"/><sheetData/></worksheet>'
-        archive.writestr("xl/worksheets/sheet1.xml", sheet)
-    return out.getvalue()
+def test_bytes_after_a_zip_do_not_get_it_past_the_checks(client, manager):
+    """Python's zipfile gives up on a zip followed by 64 KB; calamine reads it all the same."""
+    data = packed(read.MAX_UNZIPPED + 1) + bytes(65536)
+    assert "not an .xlsx file" in refused(client, "bomb.xlsx", data)
 
 
-def test_a_sheet_that_stretches_far_past_its_data_is_refused(client, manager):
-    assert "stretches to cell T1048576" in refused(client, "stray.xlsx", stretching("T1048576"))
-    read.check_size(stretching("GR50001"))  # headings and 50,000 rows of 200 columns
+@pytest.mark.parametrize(
+    ("name", "data", "why"),
+    [
+        ("list.xlsx", ods(), "not an .xlsx file"),
+        ("locked.xlsx", bytes.fromhex("d0cf11e0a1b11ae1") + bytes(600), "locked with a password"),
+        ("broken.xlsx", b"not a workbook at all", "not an .xlsx file"),
+        ("list.xls", two_sheets(), "not an Excel 97-2003 file"),
+    ],
+)
+def test_a_file_that_is_not_what_its_name_says_is_refused(client, manager, name, data, why):
+    assert why in refused(client, name, data)
+
+
+def stretching(to, quote='"'):
+    dimension = f"<dimension ref={quote}A1:{to}{quote}/>"
+    return workbook(("S", f"{dimension}<sheetData/>"))
+
+
+@pytest.mark.parametrize("quote", ['"', "'"])
+def test_a_sheet_that_stretches_far_past_its_data_is_refused(client, manager, quote):
+    data = stretching("T1048576", quote)
+    assert "stretches to cell T1048576" in refused(client, "stray.xlsx", data)
+    read.check_size(stretching("GR50001"), "a.xlsx")  # headings and 50,000 rows of 200 columns
+
+
+def test_a_sheet_that_needs_too_much_memory_stops_only_its_reader(upload):
+    """A sheet need not say how far it stretches, so the reading itself has a hard limit."""
+    rows = (
+        '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Phone</t></is></c></row>'
+        '<row r="1048576"><c r="T1048576" t="inlineStr"><is><t>x</t></is></c></row></sheetData>'
+    )
+    batch = upload("far.xlsx", workbook(("S", rows)))  # 21 million cells, two of them filled
+    assert batch.status == "failed"
+    assert "too much memory" in batch.error
+    assert upload("calls.xlsx").status == "uploaded"  # the next file is read
+
+
+def test_blank_lines_of_a_csv_are_not_built_into_rows(monkeypatch):
+    monkeypatch.setattr(read, "MEMORY_LIMIT", 256 * 1024 * 1024)
+    data = b"Name,Phone\n\nAnn,9045550100\n" + b"\n" * 5_000_000
+    assert read.read(data, "a.csv") == [["Name", "Phone"], ["", ""], ["Ann", "9045550100"]]
 
 
 def calls(number):
@@ -252,7 +376,7 @@ def test_too_many_columns_are_refused():
 @pytest.mark.parametrize(
     ("name", "data", "why"),
     [
-        ("broken.xlsx", b"not a workbook at all", "could not be read as a spreadsheet"),
+        ("broken.xlsx", zipped({"xl/workbook.xml": "junk"}), "could not be read as a spreadsheet"),
         ("broken.xls", bytes.fromhex("d0cf11e0a1b11ae1") + b"\x01" * 600, "could not be read"),
         ("utf16.csv", "Name,Phone".encode("utf-16"), "not a UTF-8 or Windows text file"),
         ("empty.csv", b"\r\n\r\n", "The file is empty."),
@@ -494,53 +618,6 @@ def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, cli
 
     again = upload("odd.csv", csv_bytes(rows))
     assert again.mapping_used["header_row"] == 2
-
-
-def two_sheets():
-    """A minimal workbook: a cover sheet, then the list."""
-
-    def sheet(rows):
-        cells = "".join(
-            "<row>" + "".join(f'<c t="inlineStr"><is><t>{v}</t></is></c>' for v in row) + "</row>"
-            for row in rows
-        )
-        return f'<worksheet xmlns="{main}"><sheetData>{cells}</sheetData></worksheet>'
-
-    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    package = "http://schemas.openxmlformats.org/package/2006/relationships"
-
-    def rels(*targets):
-        links = "".join(
-            f'<Relationship Id="rId{n}" Type="{office}/{kind}" Target="{target}"/>'
-            for n, (kind, target) in enumerate(targets, 1)
-        )
-        return f'<Relationships xmlns="{package}">{links}</Relationships>'
-
-    parts = {
-        "[Content_Types].xml": (
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            '<Default Extension="xml" ContentType="application/xml"/></Types>'
-        ),
-        "_rels/.rels": rels(("officeDocument", "xl/workbook.xml")),
-        "xl/workbook.xml": (
-            f'<workbook xmlns="{main}" xmlns:r="{office}"><sheets>'
-            '<sheet name="Cover" sheetId="1" r:id="rId1"/>'
-            '<sheet name="Calls" sheetId="2" r:id="rId2"/></sheets></workbook>'
-        ),
-        "xl/_rels/workbook.xml.rels": rels(
-            ("worksheet", "worksheets/sheet1.xml"), ("worksheet", "worksheets/sheet2.xml")
-        ),
-        "xl/worksheets/sheet1.xml": sheet([["Made for the office"]]),
-        "xl/worksheets/sheet2.xml": sheet(
-            [["Name", "Phone", "Email"], ["Ann", "904-555-0100", "a@example.com"]]
-        ),
-    }
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as archive:
-        for name, text in parts.items():
-            archive.writestr(name, text)
-    return buffer.getvalue()
 
 
 def test_another_sheet_of_a_workbook_can_be_read(upload, client):
