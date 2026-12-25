@@ -64,9 +64,16 @@ def made_up_calls(today=None):
     bo = ("Bo Example", "904-555-0142", "bo@example.com", False)
     cy = ("Cy Testcase", "9045550143", "", True)
     days = {"today": today}
+    with_address = call(8009, 5, [bo], po="#617", vehicle=("John Deere", "325G"), **days)
+    with_address["contacts"][0] |= {
+        "address": "12 Example Road",
+        "city": "Jacksonville",
+        "state": "FL",
+        "zip": "32205",
+    }
     return [
         call(8010, 2, [ann], po="#616", **days),
-        call(8009, 5, [bo], po="#617", vehicle=("John Deere", "325G"), **days),
+        with_address,
         call(
             8008,
             9,

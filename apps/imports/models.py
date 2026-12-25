@@ -92,6 +92,7 @@ class TowbookPull(models.Model):
     date_from = models.DateField("calls from")
     date_to = models.DateField("calls to")
     rentals_only = models.BooleanField(default=True)
+    practice = models.BooleanField(default=False)  # made-up people, not read from Towbook
     session = models.BinaryField(blank=True, default=b"")
     summary = models.JSONField(default=dict, blank=True)  # counts only, never a person
 

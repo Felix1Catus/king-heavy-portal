@@ -2,6 +2,7 @@
 
 import hashlib
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -15,6 +16,7 @@ from unfold.views import UnfoldModelAdminViewMixin
 
 from apps.contacts.models import Contact
 from apps.core import activity, jobs
+from apps.core.models import SiteSettings
 
 from . import mapping, match, read, services, tasks
 from .forms import MappingForm, SheetForm, UploadForm
@@ -25,6 +27,11 @@ Status = ImportBatch.Status
 WORKING = (Status.MAPPED, Status.PREVIEWING, Status.COMMITTING)
 BUSY = "This import is being worked on or has been imported. Nothing was changed."
 ROWS_A_PAGE = 50
+MADE_UP = "These people are made up: they can be imported only while the portal is in test mode."
+
+
+def in_test_mode():
+    return settings.FORCE_TEST_MODE or SiteSettings.load().test_mode
 
 
 class UploadView(UnfoldModelAdminViewMixin, FormView):
@@ -93,7 +100,7 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             return context
         if sheet is None:
             try:
-                sheet = services.look(batch)
+                sheet = services.look(batch, "rental")  # for row_rules below
             except read.Unreadable as error:
                 context["problem"] = str(error)
                 return context
@@ -101,11 +108,25 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         context["sheet"] = sheet
         if "form" not in context:
             columns, rules = services.saved_mapping(sheet)
-            read_from_towbook = getattr(batch, "towbook", None)
-            if not rules and read_from_towbook and read_from_towbook.rentals_only:
-                rules = {"all": True}  # only rental calls were kept, as asked at sign-in
+            rules = self.row_rules(batch, sheet, rules)
             context["form"] = MappingForm(sheet=sheet, initial=self.initial(columns, rules))
         return context
+
+    @staticmethod
+    def row_rules(batch, sheet, saved):
+        """Which rows to offer as rentals.
+
+        What this import was last previewed with stands. A new one gets the remembered rule, but
+        a remembered "every row" never takes in a "No".
+        """
+        if own := batch.mapping_used.get("row_rules"):
+            return own
+        pulled = getattr(batch, "towbook", None)
+        if pulled and pulled.rentals_only:
+            return {"all": True}  # only rental calls were kept, as asked at sign-in
+        values = sheet.values.get("rental", [])  # both Towbook routes write Yes or No there
+        says_no = values is None or any(key == "no" for key, _, _ in values)
+        return {} if saved.get("all") and (pulled or says_no) else saved
 
     def rows_context(self, batch):
         """The counts, and one page of the rows, all or those with one outcome or flag."""
@@ -144,7 +165,10 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             messages.error(request, BUSY)
             return here
         if request.POST.get("action") == "commit":
-            if not services.start_commit(batch, request.user):
+            pulled = getattr(batch, "towbook", None)
+            if pulled and pulled.practice and not in_test_mode():
+                messages.error(request, MADE_UP)
+            elif not services.start_commit(batch, request.user):
                 messages.error(request, BUSY)
             return here
         try:

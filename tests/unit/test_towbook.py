@@ -1,7 +1,11 @@
 """The Towbook client and what is taken from a call. Made-up data only, and no network."""
 
+import contextlib
 import csv
 import io
+import socket
+import threading
+import time
 import urllib.error
 from datetime import date, timedelta
 
@@ -12,6 +16,11 @@ from apps.imports.towbook.client import LOGIN_PATH, SEARCH_PATH, Reply, TowbookE
 
 PASSWORD = "a-made-up-pass&word=1"
 TODAY = date(2026, 3, 1)
+FIELDS = (
+    '<input name="Username"><input type="password" name="Password">'
+    '<button type="submit" name="bSignIn">Sign In</button>'
+    '<input type="hidden" name="RequestVerificationToken" value="stamp">'
+)
 
 
 def call(number, days_ago=1, contacts=(("Ann Sample", "904-555-0141", "", False),), **more):
@@ -79,8 +88,7 @@ def test_signing_in_sends_the_form_back_and_proves_it_by_reading_calls():
             {
                 ("GET", LOGIN_PATH): Reply(
                     200,
-                    b'<form action="https://elsewhere.example/x"><input name=Username>'
-                    b"<input type=password name=Password></form>",
+                    f'<form action="https://elsewhere.example/x">{FIELDS}</form>'.encode(),
                 )
             },
             "has changed",
@@ -100,10 +108,7 @@ def test_why_a_sign_in_does_not_take(answers, says, password_sent):
 
 
 def test_a_form_that_would_send_the_password_elsewhere_is_not_filled_in():
-    page = (
-        '<form action="http://app.towbook.com/Security/Login.aspx"><input name="Username">'
-        '<input type="password" name="Password"></form>'
-    )
+    page = f'<form action="http://app.towbook.com/Security/Login.aspx">{FIELDS}</form>'
     towbook = Towbook(answers={("GET", LOGIN_PATH): Reply(200, page.encode())})
     with pytest.raises(TowbookError, match="has changed"):
         client.sign_in("ann", PASSWORD, towbook)
@@ -403,7 +408,7 @@ def test_nothing_private_or_unasked_for_comes_out():
 
     for private in ("4111", "S123", "secret contact note", "CCN", "999", "payment reference"):
         assert private not in out
-    assert rows[0]["Address"] == "1 Made Up Road, Jacksonville, FL 32205"
+    assert rows[0]["Note"] == "Address: 1 Made Up Road, Jacksonville, FL 32205"
 
 
 @pytest.mark.parametrize(
@@ -418,7 +423,14 @@ def test_a_card_number_typed_into_a_contact_field_is_dropped(typed):
 
 @pytest.mark.parametrize(
     "typed",
-    ["904-555-0141 / 904-555-0142", "+1 (904) 555-0141", "904 555 0141 904 555 0142"],
+    [
+        "904-555-0141 / 904-555-0142",
+        "+1 (904) 555-0141",
+        "904 555 0141 904 555 0142",
+        "904-555-0141, 904-555-0142",
+        "904\u2013555\u20130141",
+        "+49 301 234 5678 901",
+    ],
 )
 def test_phone_numbers_are_not_taken_for_cards(typed):
     assert not customers.has_card_number(typed)
@@ -455,3 +467,359 @@ def test_the_csv_has_the_columns_in_order():
     header, first = list(csv.reader(io.StringIO(customers.to_csv(rows).decode())))
     assert tuple(header) == customers.COLUMNS
     assert first[0] == "Ann Sample"
+
+
+# found by review
+
+
+def sign_in_page(inner):
+    return Reply(200, f'<form action="{LOGIN_PATH}">{inner}</form>'.encode())
+
+
+@pytest.mark.parametrize(
+    "without",
+    ['name="Username"', 'name="Password"', 'name="bSignIn"', 'name="RequestVerificationToken"'],
+)
+def test_the_password_is_sent_only_to_the_form_that_was_seen(without):
+    page = sign_in_page(FIELDS.replace(without, 'name="other"'))
+    towbook = Towbook(answers={("GET", LOGIN_PATH): page})
+    with pytest.raises(TowbookError, match="has changed"):
+        client.sign_in("ann", PASSWORD, towbook)
+    assert not posts(towbook)
+
+
+def test_no_other_button_or_box_of_the_page_is_used():
+    extra = '<input name="CompanyCode"><button name="bForgotPassword">Reset my password</button>'
+    page = sign_in_page(extra + FIELDS.replace('value="stamp"', f'value="{fake.PAGE_STAMP}"'))
+    towbook = Towbook([call(1)], answers={("GET", LOGIN_PATH): page})
+
+    client.sign_in("ann", PASSWORD, towbook)
+
+    ((_, _, _, body),) = posts(towbook)
+    sent = sorted(part.split("=")[0] for part in body.decode().split("&"))
+    assert sent == ["Password", "RequestVerificationToken", "Username", "bSignIn"]
+
+
+def test_a_locked_account_is_said_to_be_locked():
+    answers = {("POST", LOGIN_PATH): Reply(200, b"Your account has been locked.")}
+    towbook = Towbook(answers=answers)
+    with pytest.raises(TowbookError, match="locked or was tried too often"):
+        client.sign_in("ann", PASSWORD, towbook)
+
+
+@pytest.mark.parametrize(
+    ("extra", "says"),
+    [
+        ("", "did not accept that username and password"),
+        ("<p>Too many failed tries lock it.</p>", "locked or was tried too often"),
+        ("<p>Enter your verification code.</p>", "second code"),
+    ],
+)
+def test_words_the_sign_in_page_always_carries_count_only_when_said_again(extra, says):
+    standing = '<a href="/two-factor">Two-factor help</a><p>Too many failed tries lock it.</p>'
+    blank = fake.SIGN_IN_PAGE + standing
+    answers = {
+        ("GET", LOGIN_PATH): Reply(200, blank.encode()),
+        ("POST", LOGIN_PATH): Reply(200, (blank + extra).encode()),
+    }
+    with pytest.raises(TowbookError, match=says):
+        client.sign_in("ann", PASSWORD, Towbook(answers=answers))
+
+
+def test_signing_in_gives_up_rather_than_hold_the_page(monkeypatch):
+    monkeypatch.setattr(client, "SIGN_IN_BUDGET", -1)
+    towbook = Towbook()
+    with pytest.raises(TowbookError, match="could not reach"):
+        client.sign_in("ann", PASSWORD, towbook)
+    assert not towbook.sent
+
+
+def test_an_id_written_as_text_is_read_and_a_call_without_one_is_not_left_out():
+    listed = Reply(200, b'[{"id": "41"}, {"id": 40}]')
+    session = client.Session(Towbook(answers={("GET", SEARCH_PATH): listed}))
+    assert [c["id"] for c in client.search_page(session, 1, 99, TODAY)] == [41, 40]
+
+    for body in (b'[{"id": 41}, {"callNumber": 2}]', b'[{"id": "x1"}]', b'["a call"]'):
+        session = client.Session(Towbook(answers={("GET", SEARCH_PATH): Reply(200, body)}))
+        with pytest.raises(TowbookError, match="changed shape"):
+            client.search_page(session, 1, 99, TODAY)
+
+
+class Server:
+    """One canned answer from a socket on this machine, to try the real transport on."""
+
+    def __init__(self, answer, *, then=()):
+        self.answer, self.then = answer, then
+        self.socket = socket.create_server(("127.0.0.1", 0))
+        self.url = f"http://127.0.0.1:{self.socket.getsockname()[1]}/"
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        connection, _ = self.socket.accept()
+        with connection, contextlib.suppress(OSError):
+            connection.recv(65536)
+            connection.sendall(self.answer)
+            for delay, more in self.then:
+                time.sleep(delay)
+                connection.sendall(more)
+        self.socket.close()
+
+
+@pytest.mark.parametrize("status", [b"200 OK", b"302 Found", b"500 Oh"])
+@pytest.mark.parametrize(
+    "cut_short",
+    [b"Content-Length: 100\r\n\r\nabc", b"Transfer-Encoding: chunked\r\n\r\nff\r\nabc"],
+)
+def test_an_answer_cut_short_is_said_in_words_whatever_its_status(status, cut_short):
+    server = Server(b"HTTP/1.1 " + status + b"\r\nConnection: close\r\n" + cut_short)
+    with pytest.raises(TowbookError, match="could not reach"):
+        client.https_transport("GET", server.url, {}, None)
+
+
+def test_a_trickling_answer_is_not_waited_for_without_end(monkeypatch):
+    monkeypatch.setattr(client, "TIMEOUT", 0.5)
+    head = b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n"
+    server = Server(head, then=[(0.2, b"x")] * 40)
+    started = time.monotonic()
+    with pytest.raises(TowbookError, match="could not reach"):
+        client.https_transport("GET", server.url, {}, None)
+    assert time.monotonic() - started < 3
+
+
+def test_headers_that_dribble_in_are_not_waited_for_without_end(monkeypatch):
+    monkeypatch.setattr(client, "TIMEOUT", 0.5)
+    server = Server(b"HTTP/1.1 200 OK\r\nX-Slow: ", then=[(0.2, b"x")] * 40)
+    started = time.monotonic()
+    with pytest.raises(TowbookError, match="could not reach"):
+        client.https_transport("GET", server.url, {}, None)
+    assert time.monotonic() - started < 3
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "Unit 1234 4111 1111 1111 1111",
+        "4111.1111.1111.1111",
+        "4111 - 1111 - 1111 - 1111",
+        "x" * 184 + " 4111 1111 1111 1111",
+        "gate 0000 3782.822463.10005",
+    ],
+)
+def test_a_card_number_behind_other_digits_or_past_the_cut_is_dropped(typed):
+    (row,) = taken([call(1, contacts=[(typed, "904-555-0141", "", False)])])[0]
+    assert row["Name"] == ""
+
+
+def test_half_an_emoji_does_not_stop_the_file():
+    rows, _ = taken([call(1, contacts=[("Ann \ud83d", "904-555-0141", "", False)])])
+    assert rows[0]["Name"].strip() == "Ann"
+    assert b"Ann" in customers.to_csv(rows)
+
+
+@pytest.mark.parametrize(
+    "typed", ['+HYPERLINK("http://x.example","open")', "-2+3+cmd|' /C calc'!A0", "+1+2", "-904"]
+)
+def test_a_formula_in_the_phone_field_is_disarmed(typed):
+    (row,) = taken([call(1, contacts=[("Ann", typed, "ann@example.com", False)])])[0]
+    assert row["Phone"][:1] not in ("=", "+", "-", "@")
+
+
+def test_two_numbers_in_one_field_do_not_merge_two_people():
+    both = ("Ann Sample", "904-555-0141 / 904-555-0142", "", False)
+    bo = ("Bo Example", "904-555-0142", "", True)
+    for older, newer in ((both, bo), (bo, both)):
+        rows, _ = taken([call(1, 9, [older]), call(2, 1, [newer])])
+        assert sorted((row["Name"], row["Phone"], row["Tags"]) for row in rows) == [
+            ("Ann Sample", "904-555-0141", ""),
+            ("Bo Example", "904-555-0142", customers.PROBLEM_TAG),
+        ]
+
+
+def test_an_extension_or_a_missing_email_does_not_split_a_person():
+    old = ("Ann", "904-555-0141 ext 12", "ann@example.com", False)
+    new = ("Ann Sample", "(904) 555-0141", "", False)
+    (row,) = taken([call(1, 9, [old]), call(2, 1, [new])])[0]
+    assert (row["Name"], row["Email"], row["Jobs"]) == ("Ann Sample", "ann@example.com", 2)
+
+
+def shown(rows):
+    return [(row["Name"], row["Phone"], row["Email"], row["Tags"], row["Jobs"]) for row in rows]
+
+
+def test_two_people_on_one_number_stay_two_rows_and_keep_what_is_theirs():
+    mike = ("Mike Sample", "904-555-0100", "mike@example.com", True)
+    sara = ("Sara Sample", "904-555-0100", "", False)
+
+    rows, _ = taken([call(1, 9, [mike]), call(2, 1, [sara])])
+
+    assert shown(rows) == [  # the latest job first
+        ("Sara Sample", "904-555-0100", "", "", 1),
+        ("Mike Sample", "904-555-0100", "mike@example.com", customers.PROBLEM_TAG, 1),
+    ]
+    # both on one call, each with their own extension on the office number
+    both = [
+        ("Ann Sample", "904-555-0100 ext 12", "ann@example.com", False),
+        ("Bo Example", "904-555-0100 ext 34", "bo@example.com", False),
+    ]
+    assert len(taken([call(1, contacts=both)])[0]) == 2
+
+
+def test_the_same_name_with_another_email_is_another_row():
+    calls = [
+        call(number, contacts=[("Ann Sample", "904-555-0141", email, False)])
+        for number, email in enumerate(("a@example.com", "b@example.com"), start=1)
+    ]
+    assert len(taken(calls)[0]) == 2
+
+
+def test_a_shorter_form_of_a_name_is_the_same_person_and_the_fuller_one_stays():
+    number = "904-555-0141"
+    calls = [
+        call(1, 9, [("Mike Sample", number, "", False)]),
+        call(2, 5, [("Mike", number, "", False)]),
+        call(3, 1, [("Mike Jones", number, "", False)]),
+    ]
+    rows, _ = taken(calls)
+    assert [(row["Name"], row["Jobs"]) for row in rows] == [("Mike Jones", 1), ("Mike Sample", 2)]
+
+
+@pytest.mark.parametrize(
+    "placeholder",
+    ["000-000-0000", "999-999-9999", "123-456-7890", "904-155-0100", "1234567", "0000000"],
+)
+def test_a_made_up_number_does_not_tie_people_together(placeholder):
+    contacts = [
+        (name, placeholder, f"{name.lower()}@example.com", False) for name in ("Ann", "Bo", "Cy")
+    ]
+    rows, counts = taken(
+        [call(number, contacts=[contact]) for number, contact in enumerate(contacts, start=1)]
+    )
+    assert [(row["Phone"], row["Jobs"]) for row in rows] == [("", 1)] * 3
+    # with no address either there is nothing to reach the person by
+    assert taken([call(1, contacts=[("Ann", placeholder, "n/a", False)])])[1]["no_contact"] == 1
+
+
+@pytest.mark.parametrize("newest_has_the_phone", [True, False])
+def test_a_line_with_only_the_email_is_the_same_person(newest_has_the_phone):
+    bare = ("Ann Sample", "", "ann@example.com", False)
+    full = ("Ann Sample", "904-555-0141", "Ann@Example.com", False)
+    older, newer = (bare, full) if newest_has_the_phone else (full, bare)
+
+    (row,) = taken([call(1, 9, [older]), call(2, 1, [newer])])[0]
+
+    assert (row["Phone"], row["Jobs"]) == ("904-555-0141", 2)
+
+
+@pytest.mark.parametrize(
+    ("typed", "written"),
+    [
+        ("904-555-0141 / 904-555-0142", "904-555-0141"),
+        ("904 555 0141 904 555 0142", "904 555 0141"),
+        ("904\u2013555\u20130141 / 904\u2013555\u20130142", "904-555-0141"),
+        ("355-0141 / 904-555-0142", "904-555-0142"),  # the one the portal can use
+        ("355-0141", "355-0141"),
+        ("904/555/0141", "904-555-0141"),
+        ("Gate #4512, unit 230: 904-555-0141", "904-555-0141"),
+        ("12/25/2026 904-555-0141", "904-555-0141"),
+        ("job 4567890 904-555-0141", "904-555-0141"),
+        ("000-000-0000 904-555-0142", "904-555-0142"),
+        ("Cell: (904) 555-0141", "(904) 555-0141"),
+        ("904/555-0141", "904-555-0141"),
+        ("+1 (904) 555-0141", "+1 (904) 555-0141"),
+        ("+48 501 234 567", "+48 501 234 567"),
+        ("+49 3012345678", "+49 3012345678"),
+        ("904-555-0141 ext. 12", "904-555-0141 ext 12"),
+        ("904.555.0141 x12, or 904-555-0142", "904.555.0141 ext 12"),
+        ("N/A", ""),
+        ("gate 12", ""),
+    ],
+)
+def test_only_the_first_number_of_a_field_goes_into_the_file(typed, written):
+    (row,) = taken([call(1, contacts=[("Ann", typed, "ann@example.com", False)])])[0]
+    assert row["Phone"] == written
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "6202 1234 5678 9012 343",
+        "4111\u20131111\u20131111\u20131111",
+        "4111,1111,1111,1111",
+        "4111\u200b1111\u200b1111\u200b1111",
+        "\uff14111111111111111",
+        "41111111111111111229",
+        "3782822463100051229",
+        "4111 1111 11111111",
+        "41111111 11111111",
+        "4111 1111 1111 1111123",
+        "\u0664\u0661\u0661\u0661" + " \u0661\u0661\u0661\u0661" * 3,
+    ],
+)
+def test_a_card_number_typed_in_an_unusual_way_is_dropped_too(typed):
+    (row,) = taken([call(1, contacts=[(typed, "904-555-0141", "", False)])])[0]
+    assert row["Name"] == ""
+
+
+@pytest.mark.parametrize(
+    "other", ["Mike's wife", "Sara (Mike\u2019s wife)", "Jose - Mike's foreman", "Jose for Mike"]
+)
+def test_someone_named_after_a_customer_is_not_that_customer(other):
+    mike = ("Mike", "904-555-0141", "mike@example.com", False)
+    rows, _ = taken([call(1, 9, [mike]), call(2, 1, [(other, "904-555-0141", "", False)])])
+    assert [(row["Name"], row["Email"]) for row in rows] == [
+        (other, ""),
+        ("Mike", "mike@example.com"),
+    ]
+
+
+def test_lesser_details_on_a_later_job_do_not_replace_fuller_ones():
+    full = call(1, 9, [("Ann Sample", "904-555-0141", "", False)])
+    full["contacts"][0] |= {"address": "12 Example Road", "city": "Jacksonville", "state": "FL"}
+    poor = call(2, 1, [("Ann", "9904-555-0141", "", False)])
+    poor["contacts"][0] |= {"state": "FL", "zip": "32205"}
+
+    (row,) = taken([full, poor])[0]
+
+    assert (row["Name"], row["Phone"]) == ("Ann Sample", "904-555-0141")
+    assert row["Note"] == "Address: 12 Example Road, Jacksonville, FL"
+    # a new street does replace the old one
+    moved = call(3, 0, [("Ann", "904-555-0141", "", False)])
+    moved["contacts"][0] |= {"address": "34 Made Up Way"}
+    assert taken([full, moved])[0][0]["Note"] == "Address: 34 Made Up Way"
+
+
+def test_of_two_jobs_on_one_day_the_later_one_wins():
+    morning = call(1, contacts=[("SAMPLE ANN", "904-555-0141", "", False)])
+    afternoon = call(2, contacts=[("Ann Sample", "904-555-0141", "", False)])
+    morning["completionTime"] = "2026-02-28T08:00:00"
+    afternoon["completionTime"] = "2026-02-28T15:00:00"
+    for order in ([morning, afternoon], [afternoon, morning]):
+        assert taken(order)[0][0]["Name"] == "Ann Sample"
+
+
+def test_a_call_is_cut_down_without_changing_what_comes_of_it():
+    heavy = call(1, po="", notes="Collect $5 Cash", account="ACME", vehicle=("John Deere", "317G"))
+    paid = call(2, po="12", account="ACME", vehicle=("John Deere", "35P"))
+    paid["payments"] = [{"type": 0, "amount": 9, "referenceNumber": "who"}, {"type": 3}]
+    by_attribute = call(3, account="ACME")
+    by_attribute["attributes"] = [{"attributeId": 4, "value": "#616"}, {"attributeId": 9}]
+    calls = [heavy, paid, by_attribute, *fake.made_up_calls(TODAY)]
+    calls[0]["contacts"][0] |= {"driversLicense": "S123", "notes": "secret contact note"}
+    calls[0]["invoiceItems"] = [{"name": "secret line"}]
+
+    for rentals_only in (True, False):
+        whole = taken(calls, rentals_only=rentals_only)
+        assert taken([customers.slim(c) for c in calls], rentals_only=rentals_only) == whole
+    held = str([customers.slim(c) for c in calls])
+    for private in ("S123", "secret", "Collect", "who", "invoiceItems"):
+        assert private not in held
+
+
+def test_the_reader_holds_only_the_cut_down_calls():
+    towbook = Towbook([call(1, notes="secret")])
+    session = client.sign_in("ann", PASSWORD, towbook)
+    calls, _ = client.fetch_calls(
+        session, TODAY - timedelta(days=30), TODAY, keep=customers.slim, pause=lambda _: None
+    )
+    assert calls[0]["notes"] == ""

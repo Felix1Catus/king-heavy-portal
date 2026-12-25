@@ -65,6 +65,25 @@ To change the encryption key:
 4. Take the old key out and restart again. Keep it with the offline copy for as long as a backup made
    before step 3 is kept, or that backup's provider keys cannot be read after a restore.
 
+## Import from Towbook by signing in
+The page is Import from Towbook, for those who may import. As shipped, `PROVIDER_TOWBOOK=fake`: it
+says "Practice mode", sends nothing and returns made-up people.
+
+To read the real account, only once Towbook has agreed to it in writing:
+1. In `app.env` set `PROVIDER_TOWBOOK=live`, then restart `web`, `worker` and `worker-bulk`.
+2. Sign in on the page with your own Towbook user. The portal keeps no password; it keeps the
+   signed-in session, encrypted with `FIELD_ENCRYPTION_KEYS`, until the read ends.
+3. Check the preview before pressing Import. A row flagged Conflict can be a second person on the
+   same phone number (an office or jobsite line). The portal keeps one contact per number, so that
+   row's email and problem-customer tag go to the same contact.
+
+A sign-in is tried at most 5 times in 15 minutes and 20 times a day, per person and per Towbook
+username. Practice reads can be imported only while test mode is on; what was imported carries the
+tag "Practice data".
+
+To turn it off again, set `fake` and restart. If Towbook asks for a captcha or a second code, or
+answers in a new shape, the page says so: upload an export file instead.
+
 ## Tests and checks (what CI runs)
 ```bash
 export DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal

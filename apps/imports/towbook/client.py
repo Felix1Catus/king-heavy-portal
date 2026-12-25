@@ -14,9 +14,12 @@ on https://app.towbook.com, and no redirect is followed. An error says what happ
 never carries a password, a cookie or anything Towbook answered.
 """
 
+import contextlib
 import http.client
 import json
 import re
+import socket
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -34,7 +37,8 @@ SEARCH_PATH = "/api/calls/Search"
 ALLOWED = frozenset({("GET", LOGIN_PATH), ("POST", LOGIN_PATH), ("GET", SEARCH_PATH)})
 
 USER_AGENT = "portal-import/1.0"
-TIMEOUT = 30  # seconds for one request
+TIMEOUT = 20  # seconds for one request, from start to last byte
+SIGN_IN_BUDGET = 25  # seconds after which signing in sends no further request
 MAX_REPLY = 20 * 1024 * 1024  # bytes of one answer
 MAX_PAGES = 500  # what the extension lets one search ask for
 PAUSE = 0.3  # seconds between pages, so as not to lean on Towbook
@@ -44,6 +48,11 @@ NEWEST_ID = 2**31 - 1
 
 CHANGED = "Towbook's sign-in page has changed, so the portal can't sign in. Upload a file instead."
 UNREACHABLE = "The portal could not reach Towbook. Try again in a few minutes."
+RESHAPED = "Towbook's list of calls has changed shape. Upload a file instead."
+CAPTCHA = (
+    "Towbook asked for a human check (captcha), which the portal cannot pass. "
+    "Upload a file instead."
+)
 _EXPIRED = re.compile(r"max-age=0(;|$)|01-jan-1970")
 
 
@@ -68,18 +77,85 @@ class Reply:
         return self.body.decode("utf-8", "replace")
 
 
+_FIELDS = ("Username", "Password", "bSignIn", "RequestVerificationToken")
+_ID = re.compile(r"[0-9]{1,12}")
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None  # urllib then raises the 3xx as an HTTPError, which _reply reads
 
 
-def _reply(response):
-    body = response.read(MAX_REPLY + 1)
-    if len(body) > MAX_REPLY:
-        raise TowbookError("Towbook sent more than the portal reads. Choose a shorter date range.")
+class _Watch:
+    """Cuts the connection when a request's time is up.
+
+    The socket's own timeout starts again with every byte, so a reply that dribbles in, headers
+    first, would otherwise hold its thread for as long as it likes.
+    """
+
+    def __init__(self, seconds):
+        self.cut_off = False
+        self._sockets = []
+        self._timer = threading.Timer(seconds, self._cut)
+        self._timer.daemon = True
+
+    def __enter__(self):
+        self._timer.start()
+        return self
+
+    def __exit__(self, *error):
+        self._timer.cancel()
+
+    def _cut(self):
+        self.cut_off = True
+        for sock in self._sockets:
+            with contextlib.suppress(OSError):
+                sock.shutdown(socket.SHUT_RDWR)
+
+    def hold(self, sock):
+        self._sockets.append(sock)
+        if self.cut_off:  # the time ran out while it was connecting
+            self._cut()
+
+    def handlers(self):
+        """urllib handlers whose connections this watch can cut."""
+        watch = self
+
+        def watched(base):
+            class Watched(base):
+                def connect(self):
+                    super().connect()
+                    watch.hold(self.sock)
+
+            return Watched
+
+        class Plain(urllib.request.HTTPHandler):
+            def http_open(self, request):
+                return self.do_open(watched(http.client.HTTPConnection), request)
+
+        class Secure(urllib.request.HTTPSHandler):
+            def https_open(self, request):
+                connection = watched(http.client.HTTPSConnection)
+                return self.do_open(connection, request, context=self._context)
+
+        return Plain(), Secure()
+
+
+def _reply(response, deadline):
+    body = bytearray()
+    while chunk := response.read1(65536):  # as it arrives, so that the clock is looked at
+        body += chunk
+        if len(body) > MAX_REPLY:
+            raise TowbookError(
+                "Towbook sent more than the portal reads. Choose a shorter date range."
+            )
+        if time.monotonic() > deadline:
+            raise TowbookError(UNREACHABLE)
+    if getattr(response, "length", None):  # it stopped short of the size it announced
+        raise TowbookError(UNREACHABLE)
     return Reply(
         response.status,
-        body,
+        bytes(body),
         response.headers.get_all("Set-Cookie") or [],
         response.headers.get("Location", ""),
     )
@@ -89,15 +165,23 @@ def _reply(response):
 def https_transport(method, url, headers, body):
     """The real one. TLS is checked, as urllib does by default."""
     request = urllib.request.Request(url, data=body, headers=headers, method=method)  # noqa: S310
+    deadline = time.monotonic() + TIMEOUT
+    watch = _Watch(TIMEOUT)
+    opener = urllib.request.build_opener(_NoRedirect, *watch.handlers())
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=TIMEOUT) as response:
-            return _reply(response)
-    except urllib.error.HTTPError as error:
-        with error:
-            return _reply(error)
+        with watch:
+            try:
+                with opener.open(request, timeout=TIMEOUT) as response:
+                    reply = _reply(response, deadline)
+            except urllib.error.HTTPError as error:  # every 3xx, 4xx and 5xx
+                with error:
+                    reply = _reply(error, deadline)
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         # From None: the cause can quote the request, and the request holds the password.
         raise TowbookError(UNREACHABLE) from None
+    if watch.cut_off:  # what arrived before the cut can look like a whole answer
+        raise TowbookError(UNREACHABLE)
+    return reply
 
 
 class Session:
@@ -107,11 +191,14 @@ class Session:
     def __init__(self, transport, cookies=None):
         self.transport = transport
         self.cookies = dict(cookies or {})
+        self.deadline = None  # a time.monotonic() after which nothing more is sent
 
     @sensitive_variables()
     def _request(self, method, path, query=None, form=None, headers=None):
         if (method, path) not in ALLOWED:
             raise TowbookError(f"The portal does not send {method} {path} to Towbook.")
+        if self.deadline is not None and time.monotonic() > self.deadline:
+            raise TowbookError(UNREACHABLE)
         url = f"https://{HOST}{path}" + (f"?{urlencode(query)}" if query else "")
         sent = {"User-Agent": USER_AGENT, **(headers or {})}
         if self.cookies:
@@ -162,13 +249,16 @@ class _Form(HTMLParser):
 
 
 def _sign_in_form(page):
-    """(username field, password field, the fields to send back as they came), or None."""
+    """What to send back with the username and password, or None if the form is not the one seen.
+
+    Only the hidden fields and the sign-in button go back: never another button the page may grow,
+    which could ask for something else, such as a password reset.
+    """
     parser = _Form()
     parser.feed(page)
     for form in parser.forms:
-        passwords = [name for kind, name, _ in form["inputs"] if kind == "password"]
-        names = [name for kind, name, _ in form["inputs"] if kind in ("text", "email")]
-        if len(passwords) != 1 or not names:
+        inputs = {name: (kind, value) for kind, name, value in form["inputs"]}
+        if not all(name in inputs for name in _FIELDS) or inputs["Password"][0] != "password":
             continue
         action = urlsplit(urljoin(f"https://{HOST}{LOGIN_PATH}", form["action"]))
         if (action.scheme, action.netloc, action.path.lower()) != (
@@ -178,26 +268,37 @@ def _sign_in_form(page):
         ):
             return None  # the password would go somewhere else
         kept = {name: value for kind, name, value in form["inputs"] if kind == "hidden"}
-        submit = next(((n, v) for kind, n, v in form["inputs"] if kind == "submit"), None)
-        if submit:
-            kept[submit[0]] = submit[1]
-        return names[0], passwords[0], kept
+        kept["bSignIn"] = inputs["bSignIn"][1]
+        return kept
     return None
 
 
 _HUMAN_CHECK = ("g-recaptcha", "recaptcha/api", "h-captcha", "hcaptcha", "cf-turnstile")
-_SECOND_CODE = ("two-factor", "two factor", "verification code", "authenticator app")
+_SECOND_CODE = ("two-factor", "two factor", "twofactor", "verification code", "authenticator app")
+# Statements only: a sign-in page may always carry a "Locked out?" link.
+_LOCKED_OUT = ("account is locked", "account has been locked", "been locked out", "too many failed")
 
 
-def _refusal(reply):
-    """Why the sign-in did not take, as far as the answer says."""
-    page = (reply.text + " " + reply.location).lower()
-    if any(word in page for word in _HUMAN_CHECK):
+def _refusal(reply, blank):
+    """Why the sign-in did not take, as far as the answer says.
+
+    `blank` is the sign-in page as it was before anything was sent. Words it always carries, such
+    as a two-factor link or what too many failed tries lead to, say nothing about this sign-in
+    unless the answer has them more often.
+    """
+    page, blank = (reply.text + " " + reply.location).lower(), blank.lower()
+
+    def says(words):
+        return any(page.count(word) > blank.count(word) for word in words)
+
+    if says(_LOCKED_OUT):
         return (
-            "Towbook asked for a human check (captcha), which the portal cannot pass. "
-            "Upload a file instead."
+            "Towbook says the account is locked or was tried too often. Do not try again here: "
+            "sign in at app.towbook.com to sort it out."
         )
-    if any(word in page for word in _SECOND_CODE):
+    if says(_HUMAN_CHECK):
+        return CAPTCHA
+    if says(_SECOND_CODE):
         return (
             "Towbook asked for a second code, which the portal cannot give. Upload a file instead."
         )
@@ -208,16 +309,16 @@ def _refusal(reply):
 def sign_in(username, password, transport):
     """A signed-in Session, or TowbookError. The password is used here and nowhere else."""
     session = Session(transport)
+    session.deadline = time.monotonic() + SIGN_IN_BUDGET
     page = session._request("GET", LOGIN_PATH)
     if page.status != 200:
         raise TowbookError(f"Towbook's sign-in page answered {page.status}. {UNREACHABLE}")
     if any(word in page.text.lower() for word in _HUMAN_CHECK):
-        raise TowbookError(_refusal(page))
-    found = _sign_in_form(page.text)
-    if found is None:
+        raise TowbookError(CAPTCHA)
+    form = _sign_in_form(page.text)
+    if form is None:
         raise TowbookError(CHANGED)
-    user_field, password_field, form = found
-    form |= {user_field: username, password_field: password}
+    form |= {"Username": username, "Password": password}
     answer = session._request("POST", LOGIN_PATH, form=form)
     if answer.status == 429:
         raise TowbookError("Towbook says there were too many tries. Wait a while.")
@@ -227,7 +328,8 @@ def sign_in(username, password, transport):
     try:
         search_page(session, 1, NEWEST_ID, timezone.now().date() + timedelta(days=1))
     except SignedOut:
-        raise TowbookError(_refusal(answer)) from None
+        raise TowbookError(_refusal(answer, page.text)) from None
+    session.deadline = None
     return session
 
 
@@ -258,8 +360,18 @@ def search_page(session, page, start_at_id, end_date):
     if isinstance(data, dict):
         data = data.get("calls", data.get("results"))
     if not isinstance(data, list):
-        raise TowbookError("Towbook's list of calls has changed shape. Upload a file instead.")
-    return [call for call in data if isinstance(call, dict) and isinstance(call.get("id"), int)]
+        raise TowbookError(RESHAPED)
+    return [_numbered(call) for call in data]
+
+
+def _numbered(call):
+    """The call with its id as a number. One without is a change of shape, never left out."""
+    number = call.get("id") if isinstance(call, dict) else None
+    if isinstance(number, str) and _ID.fullmatch(number):
+        number = int(number)
+    if type(number) is not int:
+        raise TowbookError(RESHAPED)
+    return call | {"id": number}
 
 
 def day_of(text):
@@ -271,11 +383,14 @@ def day_of(text):
 
 
 @sensitive_variables("session")
-def fetch_calls(session, date_from, date_to, *, pause=time.sleep, clock=time.monotonic):
+def fetch_calls(
+    session, date_from, date_to, *, keep=lambda call: call, pause=time.sleep, clock=time.monotonic
+):
     """Every call up to `date_to`, newest first, back to a little before `date_from`.
 
-    Returns (calls, read_back_to): the second is None when the whole range was read, and else the
-    day of the oldest call reached before the page or time limit.
+    `keep` cuts each call down to what will be used, so that the rest is not held. Returns
+    (calls, read_back_to): the second is None when the whole range was read, and else the day of
+    the oldest call reached before the page or time limit.
     """
     end = date_to + timedelta(days=1)
     cutoff = date_from - OLD_MARGIN
@@ -293,7 +408,7 @@ def fetch_calls(session, date_from, date_to, *, pause=time.sleep, clock=time.mon
         pages += 1
         if not fresh:
             return list(calls.values()), None
-        calls.update((call["id"], call) for call in fresh)
+        calls.update((call["id"], keep(call)) for call in fresh)
         newest = max(filter(None, (day_of(call.get("createDate")) for call in fresh)), default=None)
         if newest and newest < cutoff:
             return list(calls.values()), None

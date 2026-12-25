@@ -10,6 +10,12 @@
   <p class="mb-4"><strong>{{ batch.file_name }}</strong>: {{ batch.get_status_display }}.</p>
   {% if batch.error %}<p class="mb-4 text-red-600">{{ batch.error }}</p>{% endif %}
   {% if problem %}<p class="mb-4 text-red-600">{{ problem }}</p>{% endif %}
+  {% if batch.towbook.practice %}
+    <p class="mb-4 font-semibold text-red-600">
+      Practice data: these people are made up. They can be imported only while the portal is in
+      test mode, and are tagged "Practice data".
+    </p>
+  {% endif %}
   {% with read=batch.towbook.summary %}
     {% if read %}
       <p class="mb-4">

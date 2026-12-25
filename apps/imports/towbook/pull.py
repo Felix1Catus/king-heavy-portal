@@ -24,6 +24,7 @@ from apps.imports.models import ImportBatch, TowbookPull
 from . import client, customers, fake
 
 SESSION_KEPT = timedelta(hours=1)  # for a read that never got to run
+PRACTICE_TAG = "Practice data"  # on every made-up person, so that they can be found again
 
 
 def transport():
@@ -35,9 +36,10 @@ def start(request, session, date_from, date_to, rentals_only):
     """A new import that a background job fills from Towbook."""
     from apps.imports.tasks import pull_towbook  # the task calls back into this package
 
+    practice = settings.PROVIDER_TOWBOOK != "live"
     with transaction.atomic():
         batch = ImportBatch.objects.create(
-            file_name=f"Towbook calls {date_from} to {date_to}",
+            file_name=f"{'PRACTICE ' if practice else ''}Towbook calls {date_from} to {date_to}",
             file_sha256="",
             source=Contact.Source.TOWBOOK,
             uploaded_by=request.user,
@@ -47,6 +49,7 @@ def start(request, session, date_from, date_to, rentals_only):
             date_from=date_from,
             date_to=date_to,
             rentals_only=rentals_only,
+            practice=practice,
             session=secrets.encrypt(json.dumps(session.cookies)),
         )
         activity.log(
@@ -82,24 +85,28 @@ def run(batch):
     if not pull.session:
         raise read.Unreadable("The Towbook sign-in was not kept. Start again from Towbook.")
     try:
+        if pull.practice != (settings.PROVIDER_TOWBOOK != "live"):
+            raise read.Unreadable("The Towbook setting was changed. Start again from Towbook.")
         cookies = json.loads(secrets.decrypt(pull.session))
         session = client.Session(transport(), cookies)
-        calls, read_back_to = client.fetch_calls(session, pull.date_from, pull.date_to)
+        calls, read_back_to = client.fetch_calls(
+            session, pull.date_from, pull.date_to, keep=customers.slim
+        )
     except client.TowbookError as error:
-        forget(batch.pk)
         raise read.Unreadable(str(error)) from None
-    except Exception:
-        forget(batch.pk)
-        raise
+    finally:
+        forget(batch.pk)  # read or not, the sign-in has served
 
     rows, counts = customers.customers(
         calls, pull.date_from, pull.date_to, rentals_only=pull.rentals_only
     )
+    if pull.practice:
+        for row in rows:
+            row["Tags"] = ", ".join(filter(None, (row["Tags"], PRACTICE_TAG)))
     if read_back_to:
         counts["read_back_to"] = read_back_to.isoformat()
     pull.summary = counts
-    pull.session = b""
-    pull.save(update_fields=["summary", "session"])
+    pull.save(update_fields=["summary"])
     if not rows:
         raise read.Unreadable(_nothing(calls, counts))
 

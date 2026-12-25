@@ -76,5 +76,11 @@ def commit_import(context, batch_id, actor_id):
 @app.periodic(cron="0 8 * * *")
 @app.task(name="imports.purge", lock="import", queueing_lock="imports_purge")
 def purge(timestamp: int):
-    pull.forget_old()
     services.purge()
+
+
+# No lock: a sign-in whose read never ran is erased even while an import is being written.
+@app.periodic(cron="*/10 * * * *")
+@app.task(name="imports.forget_towbook_sessions", queueing_lock="imports_forget_towbook")
+def forget_towbook_sessions(timestamp: int):
+    pull.forget_old()

@@ -2,6 +2,7 @@
 
 from allauth.core import ratelimit
 from django.conf import settings
+from django.core.cache import cache
 from django.shortcuts import redirect
 from django.utils.decorators import method_decorator
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
@@ -9,6 +10,7 @@ from django.views.generic import FormView
 from unfold.views import UnfoldModelAdminViewMixin
 
 from apps.core import activity
+from apps.imports.models import ImportBatch, TowbookPull
 
 from . import client, pull
 from .forms import TowbookForm
@@ -24,21 +26,52 @@ class TowbookView(UnfoldModelAdminViewMixin, FormView):
     def get_context_data(self, **kwargs):
         return super().get_context_data(practice=settings.PROVIDER_TOWBOOK != "live", **kwargs)
 
+    def refuse(self, form, why):
+        form.add_error(None, why)
+        return self.form_invalid(form)
+
     @method_decorator(sensitive_variables())
     def form_valid(self, form):
+        user = self.request.user
+        waiting = TowbookPull.objects.filter(
+            batch__uploaded_by=user, batch__status=ImportBatch.Status.UPLOADED
+        ).exclude(session=b"")
+        if waiting.exists():
+            return self.refuse(
+                form, "A read from Towbook is already under way. It is under Past imports."
+            )
+        underway = f"towbook-sign-in-{user.pk}"
+        if not cache.add(underway, True, 60):  # the button pressed twice
+            return self.refuse(
+                form, "A sign-in is already under way. Look under Past imports in a moment."
+            )
+        try:
+            return self.sign_in(form)
+        finally:
+            cache.delete(underway)
+
+    @method_decorator(sensitive_variables())
+    def sign_in(self, form):
         data = form.cleaned_data
-        # Towbook may lock an account that is tried too often, so tries are limited here first.
-        key = f"towbook-{self.request.user.pk}"
-        if not ratelimit.consume(self.request, action="login_failed", key=key):
-            form.add_error(None, "Too many tries. Wait five minutes.")
-            return self.form_invalid(form)
+        # Towbook may lock an account that is tried too often. Tries are counted for the person
+        # here and for the Towbook username, apart from the portal's own sign-in limits, and a
+        # try that succeeds counts too.
+        keys = (f"user:{self.request.user.pk}", f"name:{data['username'].strip().casefold()}")
+
+        def allowed(**how):
+            return all(
+                ratelimit.consume(self.request, action="towbook_sign_in", key=key, **how)
+                for key in keys
+            )
+
+        # Looked at first: a press that is turned away for one of the two uses up neither.
+        if not (allowed(dry_run=True) and allowed()):
+            return self.refuse(form, "Too many tries. Wait a while before trying again.")
         try:
             session = client.sign_in(data["username"], data["password"], pull.transport())
         except client.TowbookError as error:
             activity.log("import.towbook_refused", request=self.request)
-            form.add_error(None, str(error))
-            return self.form_invalid(form)
-        ratelimit.clear(self.request, action="login_failed", key=key)
+            return self.refuse(form, str(error))
         batch = pull.start(
             self.request, session, data["date_from"], data["date_to"], data["rentals_only"]
         )

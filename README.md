@@ -2,8 +2,8 @@
 
 Team portal for contacts, leads, the website chat and its flow editor, and bulk email and texts.
 
-Built so far: the skeleton and stage a (sign-in, settings, contacts and the Towbook CSV/Excel
-import), on test data only. Nothing is deployed. `docs/PROGRESS.md` says what is tested and what is
+Built so far: the skeleton and stage a (sign-in, settings, contacts, the Towbook CSV/Excel import
+and an import by Towbook sign-in, off by default), on test data only. Nothing is deployed. `docs/PROGRESS.md` says what is tested and what is
 not, `docs/OPEN.md` what is waiting.
 
 ## Run it locally
