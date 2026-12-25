@@ -60,6 +60,16 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "apps.core",
+    "apps.accounts",
+    "apps.contacts",
+    "apps.consent",
+    "apps.imports",
+    "apps.messaging",
+    "apps.catalog",
+    "apps.flows",
+    "apps.chat",
+    "apps.leads",
 ]
 
 MIDDLEWARE = [
@@ -94,6 +104,7 @@ TEMPLATES = [
 DATABASES = {"default": database(env("DATABASE_URL"), env("DB_PASSWORD"))}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+AUTH_USER_MODEL = "accounts.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},

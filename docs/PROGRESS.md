@@ -16,3 +16,14 @@ The commit of a task is the one whose subject starts with its id.
 
 **Tested:** the lines above; the `NAME_FILE` helper and the `DATABASE_URL` split with a separate password.
 **Not tested:** creating the private GitHub repository (there is no remote yet; commits are local).
+
+### S2: app skeletons and the custom User
+| done when | proof | result |
+|---|---|---|
+| `migrate` on empty postgres:18.7 | command, and every database test run | passed, local |
+| `createsuperuser` by email | `tests/db/test_accounts.py::test_createsuperuser_takes_an_email` | passed |
+| `makemigrations --check --dry-run` | `test_checks_are_clean_and_no_migration_is_missing` | passed |
+| `check` clean (no auth.E002) | same test | passed |
+
+**Tested:** also email lowercasing, case-insensitive uniqueness in the database, the seven custom permissions.
+**Not tested:** the groups that hold those permissions (task A4). No user screen is registered yet (task A4).
