@@ -25,7 +25,7 @@ class DoNotContactView(UnfoldModelAdminViewMixin, TemplateView):
     template_name = "admin/contacts/do_not_contact.html"
 
     def chosen(self):
-        # The form sends all ids in one field: Django refuses a form of more than 1,000.
+        # The form sends all ids in one field: Django caps the number of fields of a form.
         posted = self.request.POST.get("ids")
         given = self.request.GET.getlist("id") if posted is None else posted.split(",")
         ids = [value for value in given if value.isdigit()]

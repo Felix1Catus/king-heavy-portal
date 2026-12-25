@@ -436,6 +436,21 @@ def test_save_pressed_twice_is_not_taken_for_a_change_by_somebody_else(client, s
     assert again.status_code == 302, again.content.decode().count("changed since this page")
 
 
+def test_a_contact_with_hundreds_of_numbers_and_addresses_can_be_saved(client, sign_in):
+    """Each row posts 6 fields, and Django refuses more than 1,000 unless told otherwise."""
+    sign_in("Manager")
+    contact = make(company="Fleet Co")
+    ContactMethod.objects.bulk_create(
+        ContactMethod(contact=contact, kind="email", value=f"p{n}@example.com", is_primary=not n)
+        for n in range(400)
+    )
+    edit = page_fields(client, contact) | {"last_name": "Edited"}
+    assert len(edit) > 2_400
+    assert save(client, contact, edit).status_code == 302
+    contact.refresh_from_db()
+    assert (contact.last_name, contact.methods.count()) == ("Edited", 400)
+
+
 def test_the_screen_refuses_a_number_twice(client, sign_in):
     sign_in("Manager")
     twice = form_data(("phone", "904-555-0100"), ("phone", "(904) 555 0100"))

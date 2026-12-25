@@ -194,6 +194,10 @@ LOGGING = {
     },
 }
 
+# Django refuses a post of more than 1,000 fields. Each phone or email row of the contact page posts
+# 6 (its values and the ones it was shown with), so this holds about 490 rows.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 3_000
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
 USE_I18N = True
