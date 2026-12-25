@@ -24,8 +24,10 @@ from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from apps.imports.models import ImportBatch
+from apps.inspections import services
+from apps.inspections.models import AttachmentUnit, Inspection, Unit
 from apps.messaging.models import Template
-from tests.conftest import enrol
+from tests.conftest import enrol, jpeg
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
 
@@ -41,6 +43,7 @@ NOBODY = ("login", "403", "403", "403", "403")
 AGAIN = ("login", "again", "again", "again", "again")
 SENT_ON = ("login", "302", "302", "302", "302")
 ADMINS_SENT_ON = ("login", "403", "403", "302", "302")
+ANOTHERS = ("login", "404", "404", "404", "404")  # another driver's unfinished inspection
 
 
 def admin_model(path, app_model, obj, *, view, add, delete):
@@ -207,6 +210,36 @@ ROWS = {
         view=MANAGERS, add=MANAGERS, delete=NOBODY,
     ),
     "admin:imports_importbatch_conflicts": ("/admin/imports/importbatch/conflicts/", MANAGERS),
+    # equipment returns: the driver's pages. {inspection} is someone else's unfinished one.
+    "inspections:home": ("/inspect/", SIGNED_IN),
+    "inspections:new": ("/inspect/new/", SIGNED_IN),
+    "inspections:detail": ("/inspect/{inspection}/", SIGNED_IN),
+    "inspections:machine": ("/inspect/{inspection}/machine/", ANOTHERS),
+    "inspections:save": ("/inspect/{inspection}/save/", ("login", "405", "405", "405", "405")),
+    "inspections:photos": ("/inspect/{inspection}/photos/", ("login", "405", "405", "405", "405")),
+    "inspections:photo": ("/inspect/photo/{photo}/", SIGNED_IN),
+    # the office's list and the registers. Opening or adding one goes to the driver's page.
+    "admin:inspections_inspection_changelist": ("/admin/inspections/inspection/", SIGNED_IN),
+    "admin:inspections_inspection_add": ("/admin/inspections/inspection/add/", SENT_ON),
+    "admin:inspections_inspection_history": (
+        "/admin/inspections/inspection/{inspection}/history/", SIGNED_IN,
+    ),
+    "admin:inspections_inspection_delete": (
+        "/admin/inspections/inspection/{inspection}/delete/", OWNER,
+    ),
+    "admin:inspections_inspection_change": (
+        "/admin/inspections/inspection/{inspection}/change/", SENT_ON,
+    ),
+    "admin/inspections/inspection/<path:object_id>/": (
+        "/admin/inspections/inspection/{inspection}/", SENT_ON,
+    ),
+    **admin_model(
+        "inspections/unit", "inspections_unit", "{unit}", view=ADMINS, add=ADMINS, delete=OWNER
+    ),
+    **admin_model(
+        "inspections/attachmentunit", "inspections_attachmentunit", "{attachment_unit}",
+        view=ADMINS, add=ADMINS, delete=OWNER,
+    ),
 }  # fmt: skip
 
 
@@ -249,7 +282,14 @@ def things(clean_queue, make_user):
     contact = Contact.objects.create(first_name="Ann")
     contact.tags.add("vip")
     wording = ConsentText.objects.create(key="sms_quote", body="Text me")
+    unit = Unit.objects.create(number=1, serial="FAKE317G001", equipment=machine)
+    attachment_unit = AttachmentUnit.objects.create(number=2, serial="FAKEATT002")
+    inspection = Inspection.objects.create(driver=target, return_call="101", unit=unit)
     return {
+        "unit": unit.pk,
+        "attachment_unit": attachment_unit.pk,
+        "inspection": inspection.pk,
+        "photo": services.add_photo(inspection, "front", jpeg()).pk,
         "batch": ImportBatch.objects.create(file_name="calls.csv", status="failed").pk,
         "wording": wording.pk,
         "event": ConsentEvent.objects.create(
@@ -325,3 +365,38 @@ def test_a_post_is_refused_wherever_a_get_is(role, client, sign_in, things):
         if got not in ("403", "404", "405", "login"):
             wrong[key] = got
     assert wrong == {}
+
+
+def test_a_driver_reaches_the_driver_pages_and_no_portal_screen(client, sign_in, things):
+    driver = sign_in("Driver")
+    wrong = {}
+    for key, (address, _) in ROWS.items():
+        address = address.format(**things)
+        client.force_login(driver)
+        if address.startswith("/admin/"):
+            for response in (client.get(address, follow=True), client.post(address, follow=True)):
+                ended = (response.request["PATH_INFO"], response.status_code)
+                if ended != ("/inspect/", 200):  # sent to their own start page
+                    wrong[key] = ended
+    assert wrong == {}
+
+    expected = {
+        "inspections:home": "200",
+        "inspections:new": "200",
+        "inspections:detail": "404",  # it is someone else's
+        "inspections:machine": "404",
+        "inspections:save": "405",
+        "inspections:photos": "405",
+        "inspections:photo": "404",
+    }
+    client.force_login(driver)
+    got = {key: answer(client.get(ROWS[key][0].format(**things))) for key in expected}
+    assert got == expected
+
+
+def test_another_driver_cannot_post_to_an_inspection(client, sign_in, things):
+    sign_in("Driver")
+    base = f"/inspect/{things['inspection']}"
+    for address in (f"{base}/", f"{base}/machine/", f"{base}/save/", f"{base}/photos/"):
+        assert client.post(address, {"delete": things["photo"]}).status_code == 404, address
+    assert Inspection.objects.get(pk=things["inspection"]).photos.count() == 1

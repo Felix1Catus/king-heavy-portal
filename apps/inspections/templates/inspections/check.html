@@ -1,0 +1,109 @@
+{% extends "inspections/base.html" %}
+
+{% block title %}Inspect {{ inspection.unit_label }}{% endblock %}
+
+{% block content %}
+  <p class="step">Step 2 of 2</p>
+  <h1>{{ inspection.unit_label }}</h1>
+  <p class="meta">
+    Return call {{ inspection.return_call }}
+    {% if inspection.unit %}· serial <strong>{{ inspection.unit.serial }}</strong>{% endif %}
+    · <a href="{% url 'inspections:machine' inspection.pk %}">Change</a>
+  </p>
+  <p class="help">Tip: take the pictures with your camera app first and pick them here, so they are
+    also on your phone for the Towbook return call.</p>
+
+  <form id="check" method="post" enctype="multipart/form-data" novalidate
+        data-save="{% url 'inspections:save' inspection.pk %}"
+        data-photos="{% url 'inspections:photos' inspection.pk %}">
+    {% csrf_token %}
+    {% comment %}Enter in a text box presses the first button of the form: this one, not "Remove".{% endcomment %}
+    <button type="submit" name="action" value="save" class="unseen" tabindex="-1" aria-hidden="true">Save</button>
+
+    {% if form.errors %}
+      <div class="problems" role="alert">
+        <h2>Not submitted yet</h2>
+        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+        <ul>
+          {% for field in form %}{% for error in field.errors %}<li>{{ error }}</li>{% endfor %}{% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    <section class="card">
+      <h2>1. Is it the right machine?</h2>
+      {% if inspection.unit %}
+        <p>The plate should read <strong>{{ inspection.unit.serial }}</strong>.</p>
+      {% endif %}
+      {% include "inspections/_choices.html" with field=form.unit_matches layout="pair" %}
+      <p class="warn when-no">They do not match: stop and call dispatch.</p>
+      <div class="slots">
+        {% include "inspections/_slot.html" with slot=slots.sticker %}
+        {% include "inspections/_slot.html" with slot=slots.plate %}
+      </div>
+      {% if attachments %}
+        <h3>Attachments</h3>
+        <ul class="plain">
+          {% for unit in attachments %}<li>{{ unit }}</li>{% endfor %}
+        </ul>
+        {% include "inspections/_choices.html" with field=form.attachments_match layout="pair" %}
+        <p class="warn when-no">They do not match: stop and call dispatch.</p>
+        <div class="slots">
+          {% for slot in attachment_slots %}{% include "inspections/_slot.html" %}{% endfor %}
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>2. All four sides</h2>
+      <div class="slots">
+        {% include "inspections/_slot.html" with slot=slots.front %}
+        {% include "inspections/_slot.html" with slot=slots.back %}
+        {% include "inspections/_slot.html" with slot=slots.left %}
+        {% include "inspections/_slot.html" with slot=slots.right %}
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Fuel</h2>
+      {% include "inspections/_choices.html" with field=form.fuel layout="gauge" %}
+      {% include "inspections/_text.html" with field=form.fuel_at_delivery %}
+      <div class="slots">{% include "inspections/_slot.html" with slot=slots.fuel %}</div>
+    </section>
+
+    <section class="card">
+      <h2>4. Hours</h2>
+      {% include "inspections/_text.html" with field=form.meter_hours %}
+      {% include "inspections/_text.html" with field=form.meter_at_delivery %}
+      <div class="slots">{% include "inspections/_slot.html" with slot=slots.meter %}</div>
+    </section>
+
+    <section class="card">
+      <h2>5. Cleanliness</h2>
+      {% include "inspections/_choices.html" with field=form.cleanliness layout="pair" %}
+      {% include "inspections/_text.html" with field=form.cleanliness_note %}
+      <p class="help">If it is dirty, photograph the dirt.</p>
+      <div class="slots">{% include "inspections/_slot.html" with slot=slots.dirt %}</div>
+    </section>
+
+    <section class="card">
+      <h2>6. Damage</h2>
+      <p class="help">Compare with the delivery pictures.</p>
+      {% include "inspections/_choices.html" with field=form.condition layout="pair" %}
+      {% include "inspections/_text.html" with field=form.damage_note %}
+      <p class="help">Photograph every defect.</p>
+      <div class="slots">{% include "inspections/_slot.html" with slot=slots.damage %}</div>
+    </section>
+
+    <section class="card">
+      <h2>7. Return</h2>
+      {% include "inspections/_text.html" with field=form.returned_at %}
+      {% include "inspections/_text.html" with field=form.location %}
+      {% include "inspections/_text.html" with field=form.notes %}
+    </section>
+
+    <p class="help">Submitting puts the machine on inspection hold. It cannot be changed afterwards.</p>
+    <button type="submit" name="action" value="submit" class="button primary" data-submit>Submit inspection</button>
+    <button type="submit" name="action" value="save" class="button">Save and finish later</button>
+  </form>
+{% endblock %}

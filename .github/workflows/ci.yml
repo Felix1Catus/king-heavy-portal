@@ -41,7 +41,7 @@ jobs:
       - name: Migrations
         run: |
           uv run python manage.py makemigrations --check --dry-run
-          uv run python manage.py lintmigrations --include-apps core accounts contacts consent imports messaging catalog flows chat leads
+          uv run python manage.py lintmigrations --include-apps core accounts contacts consent imports messaging catalog flows chat leads inspections
       - name: Production settings checks
         env:
           PROVIDER_SMS: fake
@@ -66,8 +66,10 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with: {name: traces, path: test-results}
+      # CVE-2026-137940: Pillow's ImageMath can be made to crash the process. No release fixes it yet,
+      # and nothing here uses ImageMath (tests/unit/test_pillow_advisory.py holds that).
       - name: Audit dependencies
-        run: uv export --frozen --no-emit-project -o req.txt && uvx pip-audit@2.10.1 -r req.txt --require-hashes --disable-pip
+        run: uv export --frozen --no-emit-project -o req.txt && uvx pip-audit@2.10.1 -r req.txt --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
 
   # The only place the two images are built: the build machines so far cannot reach Debian or PGDG.
   images:

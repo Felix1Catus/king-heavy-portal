@@ -1,0 +1,214 @@
+/*
+ * The return inspection pages, made for a phone held in one hand. Colours, borders and corners
+ * follow the sign-in pages (accounts/auth.css) and so the admin theme. No web font and nothing from
+ * another host: the strict Content-Security-Policy.
+ */
+:root {
+  color-scheme: light dark;
+  --page: oklch(98.5% 0.002 247.839);
+  --card: #fff;
+  --line: oklch(92.8% 0.006 264.531);
+  --field: #fff;
+  --field-line: oklch(87.2% 0.01 258.338);
+  --text: oklch(37% 0.03 256.802);
+  --strong: oklch(21% 0.034 264.665);
+  --muted: oklch(50% 0.027 264.364);
+  --primary: oklch(55.8% 0.288 302.321);
+  --primary-soft: oklch(96% 0.03 302);
+  --link: oklch(49.6% 0.265 301.924);
+  --bad: oklch(45% 0.19 27.5);
+  --bad-back: oklch(96% 0.02 17.4);
+  --warn: oklch(40% 0.09 75);
+  --warn-back: oklch(96% 0.05 95);
+  --good: oklch(52% 0.14 150);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: oklch(13% 0.028 261.692);
+    --card: oklch(21% 0.034 264.665);
+    --line: oklch(29% 0.033 256.848);
+    --field: oklch(17% 0.03 264.665);
+    --field-line: oklch(40% 0.034 259.733);
+    --text: oklch(87.2% 0.01 258.338);
+    --strong: oklch(96.7% 0.003 264.542);
+    --muted: oklch(72% 0.022 261.325);
+    --primary-soft: oklch(30% 0.09 302);
+    --link: oklch(82.7% 0.119 306.383);
+    --bad: oklch(82% 0.11 19.6);
+    --bad-back: oklch(26% 0.09 26);
+    --warn: oklch(88% 0.1 90);
+    --warn-back: oklch(28% 0.06 80);
+    --good: oklch(75% 0.15 150);
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: break-word;
+}
+a { color: var(--link); }
+h1, h2, h3 { color: var(--strong); line-height: 1.3; margin: 0 0 .5rem; }
+h1 { font-size: 1.375rem; }
+h2 { font-size: 1.0625rem; }
+h3 { font-size: 1rem; margin-top: 1.25rem; }
+p { margin: 0 0 .75rem; }
+strong { color: var(--strong); }
+
+.bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.bar a { display: inline-block; padding: .75rem 0; text-decoration: none; }
+.bar .home { color: var(--strong); font-weight: 600; }
+.bar span { display: flex; gap: 1rem; }
+
+main { max-width: 34rem; margin: 0 auto; padding: 1rem .75rem 3rem; }
+.step, .meta, .help { color: var(--muted); }
+.step { margin: 0; font-size: .875rem; }
+.help { font-size: .875rem; }
+
+.card {
+  margin: 0 0 1rem;
+  padding: 1rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.card > :last-child, .field > :last-child { margin-bottom: 0; }
+
+.messages { margin: 0 0 1rem; padding: 0; list-style: none; }
+.messages li { margin-bottom: .5rem; padding: .625rem .75rem; border: 1px solid var(--line); border-radius: .375rem; background: var(--card); }
+.messages .warning { background: var(--warn-back); color: var(--warn); }
+.messages .error { background: var(--bad-back); color: var(--bad); }
+
+.problems, .error, .warn, .hold { border-radius: .375rem; padding: .625rem .75rem; }
+.problems, .error { background: var(--bad-back); color: var(--bad); }
+.problems { margin-bottom: 1rem; }
+.problems h2, .problems strong { color: inherit; }
+.problems ul { margin: 0; padding-left: 1.25rem; }
+.error { margin: .375rem 0 0; font-size: .9375rem; }
+.warn { background: var(--warn-back); color: var(--warn); }
+.hold { border: 1px solid var(--line); background: var(--card); }
+/* "Stop and call dispatch" shows as soon as "No" is picked. */
+.when-no { display: none; }
+.field:has(input[value="no"]:checked) + .when-no { display: block; }
+
+/* Fields: 16px at least, so that a phone does not zoom in; 48px tap targets. */
+.field { margin: 0 0 1rem; border: 0; padding: 0; min-width: 0; }
+label, legend { display: block; padding: 0; margin-bottom: .25rem; color: var(--strong); font-weight: 600; }
+input:not([type="radio"], [type="checkbox"], [type="file"], [type="hidden"]), select, textarea {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: .5rem .75rem;
+  background: var(--field);
+  border: 1px solid var(--field-line);
+  border-radius: .375rem;
+  color: var(--strong);
+  font: inherit;
+}
+input[type="datetime-local"] { -webkit-appearance: none; appearance: none; }
+textarea { resize: vertical; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+
+.choices { display: grid; gap: .5rem; }
+.pair .choices { grid-template-columns: 1fr 1fr; }
+.gauge .choices { grid-template-columns: repeat(3, 1fr); }
+.choice {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 3rem;
+  margin: 0;
+  padding: .5rem .75rem;
+  border: 1px solid var(--field-line);
+  border-radius: .375rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.choice input { flex: none; width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--primary); }
+.choice:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+
+/* Photos */
+.slots { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: start; }
+.slot { min-width: 0; padding: .5rem; border: 1px dashed var(--field-line); border-radius: .375rem; }
+.slot.taken { border-style: solid; border-color: var(--good); }
+.slot-name { margin: 0 0 .5rem; color: var(--strong); font-weight: 600; font-size: .9375rem; }
+.slot.taken .slot-name::after { content: " ✓"; color: var(--good); }
+.shots { display: grid; gap: .5rem; margin-bottom: .5rem; }
+figure { margin: 0; min-width: 0; }
+figure img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .25rem; background: var(--line); }
+figcaption { color: var(--muted); font-size: .8125rem; }
+.remove {
+  width: 100%;
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: var(--bad);
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+/* The file box itself is clear and covers the button drawn around it. */
+.take {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  margin: 0;
+  border: 1px solid var(--field-line);
+  border-radius: .375rem;
+  cursor: pointer;
+}
+.take input { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
+.take:focus-within { outline: 3px solid var(--primary); outline-offset: 1px; }
+.status { margin: .25rem 0 0; font-size: .875rem; color: var(--muted); }
+.status:empty { display: none; }
+.status.failed { color: var(--bad); }
+.status button { display: block; width: 100%; min-height: 2.75rem; margin-top: .25rem; border: 1px solid var(--bad); border-radius: .375rem; background: none; color: var(--bad); font: inherit; }
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 3.25rem;
+  margin: 0 0 .75rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--field-line);
+  border-radius: .375rem;
+  background: var(--card);
+  color: var(--strong);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.button:disabled { opacity: .6; cursor: wait; }
+/* In the page for the Enter key, seen by nobody. */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
+
+.rows, .plain { list-style: none; margin: 0 0 1.25rem; padding: 0; }
+.rows li { margin-bottom: .5rem; }
+.rows a { display: block; padding: .75rem 1rem; background: var(--card); border: 1px solid var(--line); border-radius: .5rem; text-decoration: none; }
+.rows strong { display: block; }
+.rows span { color: var(--muted); font-size: .875rem; }
+.plain { margin-bottom: .75rem; }
+
+#message { font-size: .875rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; margin-bottom: .75rem; }
+dl { margin: 0; }
+dt { color: var(--muted); font-size: .875rem; }
+dd { margin: 0 0 .75rem; color: var(--strong); }

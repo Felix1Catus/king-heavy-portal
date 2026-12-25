@@ -47,8 +47,10 @@ script.
             {% if request.path_info != set_up_url and request.path_info != again_url %}
               <a class="back" href="{{ set_up_url }}">Back to setting up</a>
             {% endif %}
-          {% else %}
+          {% elif user.is_staff %}
             <a class="back" href="{% url 'admin:index' %}">Back to the portal</a>
+          {% else %}
+            <a class="back" href="{% url 'inspections:home' %}">Back to equipment returns</a>
           {% endif %}
           <ul>
             {% if not user|must_set_up %}
