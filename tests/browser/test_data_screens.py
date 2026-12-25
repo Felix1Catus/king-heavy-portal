@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 
 from apps.accounts.models import User
 from apps.catalog.models import Attachment, Equipment, ZipCode
+from apps.consent.models import Suppression
 from apps.contacts.models import Contact, Group
 from apps.messaging.models import Template
 from tests.conftest import enrol
@@ -119,4 +120,64 @@ def test_the_contact_screens_work(page, owner_page, errors, live_server):
     page.locator(".select2-selection").click()
     expect(page.locator(".select2-results__option").first).to_be_visible()
     clean()
+    assert errors == []
+
+
+def test_the_consent_screens_work(page, owner_page, errors):
+    open_page, clean = owner_page
+
+    open_page("consent/consenttext/add/")
+    page.locator("select[name=key]").select_option("sms_quote")
+    page.fill("textarea[name=body]", "Text me about my quote.")
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    page.locator("input[name=_selected_action]").check()
+    page.locator("select[name=action]").select_option("publish_selected")
+    page.get_by_role("button", name="Run").click()
+    expect(page.get_by_text("Published Texts about a quote, version 1.")).to_be_visible()
+    clean()
+
+    open_page("contacts/contact/add/")
+    page.fill("input[name=first_name]", "Ann")
+    page.get_by_text("Add another Phone or email").click()
+    page.locator("select[name=methods-0-kind]").select_option("phone")
+    page.fill("input[name=methods-0-value]", "(904) 555-0100")
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    ann = Contact.objects.get()
+
+    # Do not contact asks first, then shows on the contact with its history.
+    open_page(f"contacts/contact/{ann.pk}/change/")
+    page.get_by_role("link", name="Do not contact").click()
+    expect(page.get_by_text("opted out of everything")).to_be_visible()
+    clean()
+    assert not Suppression.objects.exists()
+    page.get_by_role("button", name="Do not contact").click()
+    expect(page.get_by_text("1 contact(s) marked Do not contact.")).to_be_visible()
+    expect(page.get_by_text("In force")).to_be_visible()
+    clean()
+
+    page.get_by_role("link", name="Lift Do not contact").click()
+    page.fill("input[name=note]", "Marked by mistake")
+    page.get_by_role("button", name="Lift Do not contact").click()
+    expect(page.get_by_role("link", name="Do not contact")).to_be_visible()
+    clean()
+    assert not Suppression.objects.active().exists()
+
+    # An opt-out typed in by hand, then lifted.
+    open_page("consent/suppression/add/")
+    page.locator("select[name=channel]").select_option("email")
+    page.fill("input[name=address]", "Ann@Example.com")
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    row = Suppression.objects.get(channel="email")
+    open_page(f"consent/suppression/{row.pk}/change/")
+    page.get_by_role("link", name="Lift this opt-out").click()
+    page.fill("input[name=note]", "Asked for offers again")
+    page.get_by_role("button", name="Lift the opt-out").click()
+    expect(page.locator("#result_list")).to_be_visible()
+    clean()
+    assert not Suppression.objects.active().exists()
     assert errors == []

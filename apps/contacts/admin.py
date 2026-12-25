@@ -1,12 +1,18 @@
 """Contact screens. Everyone sees contacts; Managers and Admins change and export them."""
 
 from django.contrib import admin, messages
+from django.shortcuts import redirect
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
+from django.utils.http import urlencode
 from import_export.admin import ExportActionMixin
 from import_export.formats.base_formats import CSV
 from taggit.models import Tag
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.import_export.forms import ExportForm
 
+from apps.consent.history import events_for, opt_outs_for
 from apps.core import activity
 
 from .export import ContactResource
@@ -14,6 +20,24 @@ from .filters import group_contacts, search
 from .forms import ContactActionForm, ContactForm, GroupForm, MethodFormSet
 from .models import Contact, ContactMethod, Group
 from .services import delete_method, save_method
+from .views import AllowView, DoNotContactView
+
+
+def _table(headings, rows):
+    """A small read-only table. Every cell is escaped."""
+    if not rows:
+        return "Nothing yet."
+    head = format_html_join("", "<th class='text-left pe-4'>{}</th>", ((h,) for h in headings))
+    body = format_html_join(
+        "",
+        "<tr>{}</tr>",
+        ((format_html_join("", "<td class='pe-4'>{}</td>", ((c,) for c in row)),) for row in rows),
+    )
+    return format_html("<table><thead><tr>{}</tr></thead><tbody>{}</tbody></table>", head, body)
+
+
+def _when(moment):
+    return timezone.localtime(moment).strftime("%Y-%m-%d %H:%M %Z")
 
 
 class MethodInline(TabularInline):
@@ -54,11 +78,27 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     form = ContactForm
     action_form = ContactActionForm
     inlines = [MethodInline]
-    fields = ("first_name", "last_name", "company", "source", "tags", "notes")
-    list_display = ("name", "company", "phone", "email", "tag_names", "source", "created_at")
-    list_filter = ("source", "tags", "groups", HasPhone, HasEmail)
+    list_display = (
+        "name",
+        "company",
+        "phone",
+        "email",
+        "tag_names",
+        "source",
+        "may_contact",
+        "created_at",
+    )
+    list_filter = (
+        "source",
+        "tags",
+        "groups",
+        HasPhone,
+        HasEmail,
+        ("do_not_contact_at", admin.EmptyFieldListFilter),
+    )
     search_fields = ("first_name", "last_name", "company", "methods__value")
-    actions = ["add_tag", "add_to_group"]
+    actions = ["add_tag", "add_to_group", "do_not_contact_selected"]
+    change_form_before_template = "admin/contacts/buttons.html"
     # Export: CSV only (xlsx would need openpyxl), with a byte order mark so that Excel reads it.
     resource_classes = [ContactResource]
     export_form_class = ExportForm
@@ -68,6 +108,30 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("methods", "tags")
+
+    def get_fields(self, request, obj=None):
+        fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
+        if obj:
+            fields += ["do_not_contact", "consent_history", "opt_outs"]
+        return fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return ["do_not_contact", "consent_history", "opt_outs"] if obj else []
+
+    def get_urls(self):
+        do_not_contact = DoNotContactView.as_view(model_admin=self)
+        allow = AllowView.as_view(model_admin=self)
+        return [
+            path(
+                "do-not-contact/",
+                self.admin_site.admin_view(do_not_contact),
+                name="contacts_contact_do_not_contact",
+            ),
+            path(
+                "<int:pk>/allow/", self.admin_site.admin_view(allow), name="contacts_contact_allow"
+            ),
+            *super().get_urls(),
+        ]
 
     def get_search_results(self, request, queryset, search_term):
         return search(queryset, search_term), False
@@ -89,7 +153,53 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         for method in formset.deleted_objects:
             delete_method(method)
         for method in changed:
-            save_method(method)
+            save_method(method, actor=request.user)
+
+    @admin.display(description="Do not contact")
+    def do_not_contact(self, contact):
+        if not contact.do_not_contact_at:
+            return "No"
+        who = contact.do_not_contact_by or "someone since removed"
+        return f"Since {_when(contact.do_not_contact_at)}, by {who}"
+
+    @admin.display(description="Consent history")
+    def consent_history(self, contact):
+        rows = [
+            (
+                _when(event.occurred_at),
+                event.address,
+                event.get_purpose_display(),
+                event.get_action_display(),
+                event.get_source_display(),
+                f"v{event.text.version}" if event.text else "-",
+                {True: "ticked", False: "not ticked", None: "-"}[event.box_checked],
+            )
+            for event in events_for(contact)[:100]
+        ]
+        return _table(("Time", "Address", "For", "What", "From", "Wording", "Box"), rows)
+
+    @admin.display(description="Opt-outs")
+    def opt_outs(self, contact):
+        rows = [
+            (
+                _when(row.created_at),
+                row.address,
+                row.get_reason_display(),
+                row.get_scope_display(),
+                f"Lifted {_when(row.lifted_at)}" if row.lifted_at else "In force",
+            )
+            for row in opt_outs_for(contact)
+        ]
+        return _table(("Since", "Address", "Why", "Stops", "Now"), rows)
+
+    @admin.display(description="May contact", boolean=True)
+    def may_contact(self, contact):
+        return contact.do_not_contact_at is None
+
+    @admin.action(description="Do not contact")
+    def do_not_contact_selected(self, request, queryset):
+        chosen = urlencode([("id", pk) for pk in queryset.values_list("pk", flat=True)], doseq=True)
+        return redirect(f"{reverse('admin:contacts_contact_do_not_contact')}?{chosen}")
 
     @admin.display(description="Name", ordering="last_name")
     def name(self, contact):

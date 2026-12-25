@@ -1,8 +1,9 @@
 """Contacts, their phones and emails, and groups (backend.md section 2).
 
-Phones and emails are written through contacts/services.py.
+Phones and emails, and Do not contact, are written through contacts/services.py.
 """
 
+from django.conf import settings
 from django.contrib.postgres.indexes import GinIndex
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -26,6 +27,18 @@ class Contact(models.Model):
     company = models.CharField(max_length=150, blank=True)
     notes = models.TextField(blank=True)
     source = models.CharField(max_length=12, choices=Source, default=Source.MANUAL)
+    # Set by contacts/services.py only. Every address of such a contact is opted out.
+    do_not_contact_at = models.DateTimeField(
+        "do not contact since", null=True, blank=True, editable=False
+    )
+    do_not_contact_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     tags = TaggableManager(blank=True)
     created_at = models.DateTimeField("added", auto_now_add=True)
     updated_at = models.DateTimeField("changed", auto_now=True)

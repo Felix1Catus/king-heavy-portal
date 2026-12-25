@@ -246,3 +246,23 @@ contact, group, export and member-picker screens in Chromium under the admin pol
 **Not tested:** "cannot import" is the missing permission: the import screens come with tasks A18 to
 A21. Search speed with a large list (the trigram index serves the fuzzy match only). Opening the CSV in
 Excel. WebKit and phones.
+
+### A16: consent and opt-out core
+| done when | proof | result |
+|---|---|---|
+| UPDATE and DELETE raise | `tests/db/test_consent.py::test_consent_history_cannot_be_updated_or_deleted` (model, queryset and raw SQL), `test_published_wording_never_changes`, `test_an_opt_out_is_never_deleted` | passed |
+| suppression survives contact delete and re-add | `test_an_opt_out_survives_deleting_and_adding_the_contact_again`, `tests/db/test_consent_screens.py::test_deleting_a_contact_in_the_admin_keeps_history_and_opt_outs` | passed |
+| a lift never restores consent | `test_a_lift_never_gives_consent_back` (every reason that can be lifted) | passed |
+| an address added to a do-not-contact contact is suppressed | `test_an_address_added_to_such_a_contact_is_opted_out`, `test_a_number_typed_on_a_do_not_contact_contact_is_opted_out` (contact page) | passed |
+
+**Tested:** every rule of backend.md section 5 that needs only these tables: unticked box, quote tick,
+the four cases of an offers tick, a standing STOP, unknown or draft wording, offers by text before
+their registration, one deferred confirmation job and none after a rollback; opt-outs, their scope and
+normalisation; which way lifts which opt-out, and that only an Admin with a reason lifts by hand; the
+address lock (the two tests fail when the lock is removed); the screens for wording, history, opt-outs
+and Do not contact, also in Chromium under the admin policy.
+**Not tested, because it is not built yet:** sending the confirmation and `confirm()` (D1: the job now
+only ends the wait); blocking queued messages on an opt-out and reading the lock in the send gate (B11);
+campaign recipients (D6); STOP words and error 21610 (B16); Postmark suppression delete on a lift (B15,
+D7). **Also not tested:** WebKit and phones. The database triggers do not stop `TRUNCATE` or a
+person with owner rights on the database.

@@ -48,6 +48,18 @@ _CONTACTS_KEPT = [
     *_model("taggit.tag", *_CRUD),
 ]
 
+# History and opt-outs: read by Managers; an Admin also writes the wording and adds an opt-out.
+_CONSENT_SEEN = [
+    *_model("consent.consenttext", "view"),
+    *_model("consent.consentevent", "view"),
+    *_model("consent.suppression", "view"),
+]
+_CONSENT_KEPT = [
+    *_model("consent.consenttext", *_CRUD),
+    *_model("consent.consentevent", "view"),
+    *_model("consent.suppression", "view", "add"),
+]
+
 PERMISSIONS = {
     ADMIN: [
         *_MANAGER,
@@ -64,8 +76,9 @@ PERMISSIONS = {
         *_CATALOG,
         *_CONTACTS_KEPT,
         *_model("contacts.contact", "delete"),
+        *_CONSENT_KEPT,
     ],
-    MANAGER: [*_MANAGER, *_CONTACTS_KEPT],
+    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN],
     STAFF: _CONTACTS_SEEN,
 }
 

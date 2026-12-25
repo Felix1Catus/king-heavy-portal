@@ -18,6 +18,7 @@ from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.catalog.models import DeliveryZone, Equipment, Price, ZipCode
+from apps.consent.models import ConsentEvent, ConsentText, Suppression
 from apps.contacts.models import Contact
 from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
@@ -173,6 +174,25 @@ ROWS = {
     **admin_model(
         "taggit/tag", "taggit_tag", "{tag}", view=MANAGERS, add=MANAGERS, delete=MANAGERS
     ),
+    # Do not contact: anyone may ask for it, only an Admin lifts it
+    "admin:contacts_contact_do_not_contact": (
+        "/admin/contacts/contact/do-not-contact/?id={contact}", SIGNED_IN,
+    ),
+    "admin:contacts_contact_allow": ("/admin/contacts/contact/{contact}/allow/", ADMINS),
+    # consent
+    **admin_model(
+        "consent/consenttext", "consent_consenttext", "{wording}",
+        view=MANAGERS, add=ADMINS, delete=ADMINS,
+    ),
+    **admin_model(
+        "consent/consentevent", "consent_consentevent", "{event}",
+        view=MANAGERS, add=NOBODY, delete=NOBODY,
+    ),
+    **admin_model(
+        "consent/suppression", "consent_suppression", "{suppression}",
+        view=MANAGERS, add=ADMINS, delete=NOBODY,
+    ),
+    "admin:consent_suppression_lift": ("/admin/consent/suppression/{suppression}/lift/", ADMINS),
 }  # fmt: skip
 
 
@@ -214,7 +234,17 @@ def things(clean_queue, make_user):
     machine = Equipment.objects.get(code="317g")
     contact = Contact.objects.create(first_name="Ann")
     contact.tags.add("vip")
+    wording = ConsentText.objects.create(key="sms_quote", body="Text me")
     return {
+        "wording": wording.pk,
+        "event": ConsentEvent.objects.create(
+            channel="sms",
+            address="+19045550100",
+            purpose="quote",
+            action="requested",
+            source="staff",
+        ).pk,
+        "suppression": Suppression.objects.create(channel="sms", address="+19045550100").pk,
         "contact": contact.pk,
         "contact_group": ContactGroup.objects.create(name="Best").pk,
         "tag": contact.tags.get().pk,

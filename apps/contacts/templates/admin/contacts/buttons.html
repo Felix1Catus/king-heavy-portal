@@ -1,0 +1,12 @@
+{% if original %}
+  <div class="flex flex-row gap-4 items-center mb-4">
+    {% if original.do_not_contact_at %}
+      <strong class="text-red-600">Do not contact</strong>
+      {% if perms.accounts.manage_settings %}
+        <a class="underline" href="{% url 'admin:contacts_contact_allow' original.pk %}">Lift Do not contact</a>
+      {% endif %}
+    {% else %}
+      <a class="underline" href="{% url 'admin:contacts_contact_do_not_contact' %}?id={{ original.pk }}">Do not contact</a>
+    {% endif %}
+  </div>
+{% endif %}

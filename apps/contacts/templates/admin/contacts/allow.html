@@ -1,0 +1,21 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  {% if contact.do_not_contact_at %}
+    <p class="mb-4">
+      {{ contact }} was marked Do not contact on {{ contact.do_not_contact_at|date:"Y-m-d" }}.
+      Lifting it does not give any consent back, and leaves other opt-outs such as STOP in place.
+    </p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+      {% for field in form %}
+        {% include "unfold/helpers/field.html" with field=field %}
+      {% endfor %}
+      {% component "unfold/components/button.html" with submit=1 %}Lift Do not contact{% endcomponent %}
+    </form>
+  {% else %}
+    <p>{{ contact }} is not marked Do not contact.</p>
+  {% endif %}
+{% endblock %}
