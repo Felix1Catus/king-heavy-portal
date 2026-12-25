@@ -5,6 +5,12 @@ release.env
 secrets/
 var/
 media/
+# keys and database dumps; the one public key is committed
+*.asc
+!ops/backup-public.asc
+*.gpg
+*.bin
+*.dump
 
 # build and tool output
 .venv/

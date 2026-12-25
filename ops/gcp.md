@@ -197,14 +197,16 @@ laptop, never on the server, and give it a passphrase:
 ```bash
 gpg --quick-generate-key "Portal backups <owner@example.com>" default default never
 gpg --with-colons --list-keys "Portal backups" | awk -F: '/^fpr:/{print $10; exit}'  # the fingerprint
-gpg --armor --export "Portal backups" >ops/backup-public.asc                # commit this file
-gpg --armor --export-secret-keys "Portal backups" >portal-backup-PRIVATE.asc # never commit this one
+gpg --armor --export "Portal backups" >ops/backup-public.asc    # commit this file
+K=$(mktemp -d)   # only you can open it, and it is outside the checkout
+gpg --armor --export-secret-keys "Portal backups" >"$K/portal-backup-PRIVATE.asc"
+echo "$K"
 ```
 `never` matters: gpg would otherwise let the key expire after about three years, and from that day no
 dump could be made. Keep `portal-backup-PRIVATE.asc` and the passphrase in two places away from the
-server (password manager, a drive in a safe), then delete the loose file. Without them the dumps
-cannot be read. Commit `ops/backup-public.asc` to `main` (the image imports it) and put the
-fingerprint in `app.env` as `BACKUP_GPG_RECIPIENT`.
+server (password manager, a drive in a safe), then delete the loose copy with `rm -rf "$K"`. Without
+them the dumps cannot be read. Commit `ops/backup-public.asc` to `main` (the image imports it) and
+put the fingerprint in `app.env` as `BACKUP_GPG_RECIPIENT`.
 
 ## 8. First release
 Run the `deploy` workflow (RUNBOOK, "Release and roll back"). Then, on the machine, make the owner's
@@ -236,12 +238,13 @@ dc exec -T -u postgres db psql -Atc "select last_archived_time, last_failed_time
 systemctl list-timers portal-backup.timer    # next run 03:30 America/New_York
 curl -s "https://$(sed -n 's/^PORTAL_HOST=//p' .env)/healthz/backup"; echo   # ok
 ```
-On the laptop, open the dump with the private key, then delete both files:
+On the laptop, open the dump with the private key, outside the checkout: it holds every customer.
 ```bash
 gcloud storage ls -l "gs://$B-dumps"
-gcloud storage cp "gs://$B-dumps/NAME.psql.bin.gpg" dump.gpg
-gpg --decrypt dump.gpg >dump.bin && head -c 5 dump.bin; echo    # PGDMP
-rm dump.gpg dump.bin
+T=$(mktemp -d)
+gcloud storage cp "gs://$B-dumps/NAME.psql.bin.gpg" "$T/dump.gpg"
+gpg --decrypt "$T/dump.gpg" >"$T/dump.bin" && head -c 5 "$T/dump.bin"; echo    # PGDMP
+rm -rf "$T"
 ```
 
 ### Watching from outside, and one test of the alarm

@@ -13,3 +13,8 @@ test-results
 .pytest_cache
 .ruff_cache
 .import_linter_cache
+**/*.asc
+!ops/backup-public.asc
+**/*.gpg
+**/*.bin
+**/*.dump

@@ -129,3 +129,25 @@ def test_a_second_run_replaces_the_files(fetch, secrets_dir):
     run = fetch()
     assert run.returncode == 0, run.stderr
     assert len(list(secrets_dir.iterdir())) == len(SECRET_FILES)
+
+
+# What ops/gcp.md section 7 and a restore make: none of it may reach git or an image.
+LOOSE = ("portal-backup-PRIVATE.asc", "ops/private.asc", "dump.gpg", "ops/dump.bin", "a.dump")
+
+
+def test_keys_and_dumps_left_in_the_checkout_are_ignored():
+    def ignored(name):
+        command = ["git", "check-ignore", "-q", "--no-index", name]
+        return subprocess.run(command, cwd=ROOT).returncode  # noqa: S603
+
+    assert [ignored(name) for name in LOOSE] == [0] * len(LOOSE)
+    assert ignored("ops/backup-public.asc") == 1  # committed: the image imports it
+    build = (ROOT / ".dockerignore").read_text().splitlines()
+    assert {"**/*.asc", "!ops/backup-public.asc", "**/*.gpg", "**/*.bin", "**/*.dump"} <= set(build)
+
+
+def test_the_guide_writes_no_key_or_dump_into_the_checkout():
+    guide = (ROOT / "ops/gcp.md").read_text()
+    written = re.findall(r'(?:>|gs://\S+" )"?(\S*(?:PRIVATE\.asc|dump\.gpg|dump\.bin))', guide)
+    assert written
+    assert all(path.startswith(("$K/", "$T/")) for path in written), written
