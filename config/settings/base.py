@@ -5,6 +5,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
+from django.templatetags.static import static
+from django.urls import reverse_lazy
 
 
 def env(name, default=""):
@@ -213,6 +215,23 @@ UNFOLD = {
     "SITE_HEADER": "King Heavy Equipment",
     "SITE_URL": None,  # no public site to "view"
     "ENVIRONMENT": "apps.core.admin.environment",
+    # The home page and the sidebar: apps/core/navigation.py.
+    "DASHBOARD_CALLBACK": "apps.core.navigation.dashboard",
+    "SIDEBAR": {
+        "navigation": "apps.core.navigation.sidebar",
+        "show_all_applications": False,
+    },
+    "STYLES": [lambda request: static("portal/portal.css")],
+    # The account menu. Naming any link here replaces Unfold's own "Change password".
+    "ACCOUNT": {
+        "navigation": [
+            {
+                "title": "Two-factor authentication",
+                "link": reverse_lazy("mfa_index"),
+            },
+            {"title": "Change password", "link": reverse_lazy("admin:password_change")},
+        ]
+    },
 }
 
 # Backups (platform.md sections 8 and 9). The server sets these; elsewhere nothing is dumped.

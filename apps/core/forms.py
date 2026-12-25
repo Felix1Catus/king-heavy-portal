@@ -3,7 +3,7 @@
 from django import forms
 from unfold.widgets import UnfoldAdminPasswordWidget, UnfoldBooleanSwitchWidget
 
-from apps.accounts.reauth import ReauthForm
+from apps.accounts.reauth import ReauthForm, require_authenticator
 
 from .models import Secret, TestAddress
 
@@ -20,6 +20,10 @@ class SecretForm(forms.ModelForm):
     class Meta:
         model = Secret
         fields = ["name"]
+
+    def clean(self):
+        require_authenticator(self.request.user)  # no code is asked, but the app must be there
+        return super().clean()
 
 
 class TestAddressForm(ReauthForm, forms.ModelForm):

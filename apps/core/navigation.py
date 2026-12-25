@@ -1,0 +1,239 @@
+"""How the signed-in portal is arranged: the sidebar, the home page and the trail above each page.
+
+Two main parts, web chat and campaigns, then settings. Every screen belongs to one of them, and each
+link shows only to someone whose model admin would let them open it. The sidebar keeps what is used
+less in closed groups.
+"""
+
+from django.apps import apps
+from django.contrib import admin
+from django.urls import reverse
+
+WEB_CHAT, CAMPAIGNS, SETTINGS = "web-chat", "campaigns", "settings"
+SECTIONS = {WEB_CHAT: "Web chat", CAMPAIGNS: "SMS & email campaigns", SETTINGS: "Settings"}
+
+# Which section each model's screens belong to. A model not named here is under Settings.
+CAMPAIGN_APPS = {"contacts", "taggit", "imports", "consent", "messaging"}
+WEB_CHAT_APPS = {"catalog"}
+
+
+def section_of(opts):
+    if opts.app_label in CAMPAIGN_APPS:
+        return CAMPAIGNS
+    return WEB_CHAT if opts.app_label in WEB_CHAT_APPS else SETTINGS
+
+
+def _can(request, label, what="view"):
+    model_admin = admin.site.get_model_admin(apps.get_model(label))
+    if not model_admin.has_module_permission(request):
+        return False
+    if what == "add":
+        return model_admin.has_add_permission(request)
+    return model_admin.has_view_permission(request) or model_admin.has_change_permission(request)
+
+
+def _screen(request, title, icon, label, hint="", page="changelist"):
+    """One link to a model's list or add page, or None for whoever may not open it."""
+    if not _can(request, label, "add" if page == "add" else "view"):
+        return None
+    app_label, model = label.lower().split(".")
+    link = reverse(f"admin:{app_label}_{model}_{page}")
+    return {"title": title, "icon": icon, "link": link, "hint": hint}
+
+
+def _test_mode(request):
+    if not request.user.has_perm("accounts.disable_test_mode"):
+        return None
+    return {
+        "title": "Test mode",
+        "icon": "science",
+        "link": reverse("admin:core_sitesettings_test_mode"),
+        "hint": "Send to the test list only",
+    }
+
+
+def _web_chat(request):
+    return [
+        _screen(request, "Machines", "front_loader", "catalog.Equipment"),
+        _screen(request, "Attachments", "construction", "catalog.Attachment"),
+        _screen(request, "Prices", "sell", "catalog.Price"),
+        _screen(request, "Delivery zones", "local_shipping", "catalog.DeliveryZone"),
+        _screen(request, "ZIP codes", "pin_drop", "catalog.ZipCode"),
+    ]
+
+
+def _campaigns(request):
+    return [
+        _screen(request, "Contacts", "contacts", "contacts.Contact"),
+        _screen(request, "Import contacts", "upload_file", "imports.ImportBatch", page="add"),
+        _screen(request, "Past imports", "history", "imports.ImportBatch"),
+        _screen(request, "Groups", "groups", "contacts.Group"),
+        _screen(request, "Message templates", "description", "messaging.Template"),
+        _screen(request, "Do not contact", "block", "consent.Suppression"),
+    ]
+
+
+def _records(request):
+    """Looked at now and then."""
+    return [
+        _screen(request, "Tags", "label", "taggit.Tag"),
+        _screen(request, "Consent history", "fact_check", "consent.ConsentEvent"),
+        _screen(request, "Consent wording", "gavel", "consent.ConsentText"),
+    ]
+
+
+def _setup(request):
+    """The everyday settings, on the home page too."""
+    return [
+        _screen(request, "Company settings", "business", "core.SiteSettings"),
+        _screen(request, "People", "person", "accounts.User"),
+        _screen(request, "Roles", "badge", "auth.Group"),
+        _screen(request, "Test addresses", "mark_email_read", "core.TestAddress"),
+        _test_mode(request),
+        _screen(request, "Provider keys", "key", "core.Secret"),
+    ]
+
+
+def _technical(request):
+    return [
+        _screen(request, "Sign-in addresses", "alternate_email", "account.EmailAddress"),
+        _screen(request, "Authenticator apps", "phonelink_lock", "mfa.Authenticator"),
+        _screen(request, "Activity log", "list_alt", "core.ActivityEvent"),
+        _screen(request, "Change history", "manage_history", "auditlog.LogEntry"),
+        _screen(request, "Background jobs", "settings_suggest", "procrastinate.ProcrastinateJob"),
+    ]
+
+
+def _group(title, items, closed=False):
+    """A sidebar group of what this person may open. A closed one opens on its own pages."""
+    items = [item for item in items if item]
+    return {"title": title, "separator": True, "collapsible": closed, "items": items}
+
+
+def sidebar(request):
+    """UNFOLD["SIDEBAR"]["navigation"]. A group with nothing in it is not drawn."""
+    home = reverse("admin:index")
+    groups = [
+        {"items": [{"title": "Home", "icon": "home", "link": home}]},
+        _group(SECTIONS[WEB_CHAT], _web_chat(request)),
+        _group(SECTIONS[CAMPAIGNS], _campaigns(request)),
+        _group("Consent & records", _records(request), closed=True),
+        _group(SECTIONS[SETTINGS], _setup(request), closed=True),
+        _group("Advanced", _technical(request), closed=True),
+    ]
+    # Exactly one entry is marked: the longest address the page is under. Unfold's own guess would
+    # mark "Past imports" on the upload page, and "Company settings" on the test mode page.
+    items = [item for group in groups for item in group["items"]]
+    under = [
+        item["link"]
+        for item in items
+        if (request.path == item["link"] or item["link"] != home != request.path)
+        and request.path.startswith(item["link"])
+    ]
+    current = max(under, key=len, default=None)
+    for item in items:
+        item["active"] = item["link"] == current
+    return groups
+
+
+def _start_here(request):
+    """What to do first, on the home page."""
+    if not _can(request, "contacts.Contact"):
+        return None
+    contacts = apps.get_model("contacts.Contact").objects.filter(merged_into=None)
+    if contacts.exists():
+        return {
+            "title": "Find a customer",
+            "text": "Search the contacts by name, company, phone or email.",
+            "action": "Open contacts",
+            "link": reverse("admin:contacts_contact_changelist"),
+        }
+    if _can(request, "imports.ImportBatch", "add"):
+        return {
+            "title": "Start here: import your contacts",
+            "text": "There are no contacts yet. Upload a Towbook export or another spreadsheet.",
+            "action": "Import contacts",
+            "link": reverse("admin:imports_importbatch_add"),
+        }
+    return {
+        "title": "No contacts yet",
+        "text": "A manager or an admin imports them. They will appear under Contacts.",
+    }
+
+
+def home(request):
+    start = _start_here(request)
+    web_chat = [
+        _screen(
+            request, "Machines", "front_loader", "catalog.Equipment", "What the chat will offer"
+        ),
+        _screen(request, "Prices", "sell", "catalog.Price", "Rates for machines and attachments"),
+        _screen(
+            request,
+            "Delivery zones",
+            "local_shipping",
+            "catalog.DeliveryZone",
+            "Delivery fees by area",
+        ),
+    ]
+    campaigns = [
+        _screen(request, "Contacts", "contacts", "contacts.Contact", "Everyone we know"),
+        _screen(
+            request,
+            "Import contacts",
+            "upload_file",
+            "imports.ImportBatch",
+            "From Towbook or a spreadsheet",
+            page="add",
+        ),
+        _screen(
+            request, "Groups", "groups", "contacts.Group", "Lists of contacts to send to later"
+        ),
+        _screen(
+            request,
+            "Message templates",
+            "description",
+            "messaging.Template",
+            "The wording of texts and emails",
+        ),
+    ]
+    # Not offered twice: the banner above the cards may already lead there.
+    banner = start and start.get("link")
+    campaigns = [item for item in campaigns if item and item["link"] != banner]
+    web_chat = [item for item in web_chat if item]
+    return {
+        "start": start,
+        "sections": [
+            {
+                "key": WEB_CHAT,
+                "title": SECTIONS[WEB_CHAT],
+                "icon": "forum",
+                "purpose": "Answer visitors on the website and collect new leads.",
+                "actions": web_chat,
+                "coming": [
+                    ("account_tree", "Chat flow editor", "Decide what the chat asks and answers."),
+                    ("chat", "Website chat", "The chat window on the company website."),
+                    (
+                        "person_add",
+                        "Leads",
+                        "From the website chat, Facebook Messenger and Google Ads.",
+                    ),
+                ],
+            },
+            {
+                "key": CAMPAIGNS,
+                "title": SECTIONS[CAMPAIGNS],
+                "icon": "campaign",
+                "purpose": "Keep the contact list and write to customers who agreed to it.",
+                "actions": campaigns,
+                "coming": [("send", "Campaigns", "Send a text or an email to a group.")],
+            },
+        ],
+        "setup": [item for item in _setup(request) if item],  # no technical ones
+    }
+
+
+def dashboard(request, context):
+    """UNFOLD["DASHBOARD_CALLBACK"]."""
+    context["home"] = home(request)
+    return context

@@ -57,6 +57,10 @@ def test_the_sign_in_pages_are_styled_and_still_work(page, live_server, errors, 
     secret = field.input_value()
     submit("Activate", code=totp_code(secret))
     sound("Recovery Codes")
+    page.get_by_role("link", name="Continue to the portal").click()
+    expect(page).to_have_url(f"{live_server.url}/admin/")
+    visit("/accounts/2fa/")
+    expect(page.get_by_role("link", name="Back to the portal")).to_be_visible()
 
     page.get_by_role("link", name="Sign Out").click()
     sound("Sign Out")
@@ -71,4 +75,29 @@ def test_the_sign_in_pages_are_styled_and_still_work(page, live_server, errors, 
 
     visit("/accounts/password/change/")
     sound("Change Password")
+    assert errors == []
+
+
+@pytest.mark.parametrize("screen", SCREENS)
+def test_setting_up_the_app_can_be_skipped(page, live_server, errors, screen):
+    cache.clear()
+    User.objects.create_superuser("owner@example.com", PASSWORD)
+    page.set_viewport_size(SCREENS[screen])
+    page.goto(f"{live_server.url}/admin/")
+    page.fill("input[name=login]", "owner@example.com")
+    page.fill("input[name=password]", PASSWORD)
+    page.get_by_role("button", name="Sign In", exact=True).click()
+
+    # On the first page of the set-up, the password once more.
+    expect(page.get_by_role("heading", name="Confirm Access")).to_be_visible()
+    page.get_by_role("button", name="Skip for now").click()
+    expect(page).to_have_url(f"{live_server.url}/admin/")
+    page.wait_for_load_state("load")
+    assert page.evaluate("window.violations") == []
+
+    # It is still on offer, from the account menu at the foot of the sidebar.
+    page.locator(".material-symbols-outlined:visible", has_text="left_panel_open").click()
+    page.locator("#nav-sidebar").get_by_text("owner@example.com").first.click()
+    page.get_by_role("link", name="Two-factor authentication").click()
+    expect(page).to_have_url(f"{live_server.url}/accounts/2fa/")
     assert errors == []

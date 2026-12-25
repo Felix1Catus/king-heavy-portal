@@ -266,6 +266,34 @@ main > a {
   margin: 0 0.5rem 0.5rem 0;
 }
 
+/* "Skip for now", under the set-up form: a second choice, drawn like "Cancel". */
+form.skip {
+  margin-top: 0.5rem;
+}
+
+form.skip button {
+  background: transparent;
+  border-color: var(--field-line);
+  color: var(--strong);
+}
+
+form.skip button:hover {
+  background: var(--page);
+}
+
+/* "Continue to the portal", under the recovery codes: the next step. */
+main > a.onward {
+  width: 100%;
+  margin: 1rem 0 0;
+  background: var(--primary);
+  border-color: transparent;
+  color: #fff;
+}
+
+main > a.onward:hover {
+  background: var(--primary-hover);
+}
+
 /* The two-factor overview: one block for each method */
 
 section {
@@ -312,6 +340,19 @@ nav a {
   display: inline-block;
   padding: 0.5rem 0;
   color: var(--muted);
+}
+
+/* "Back to the portal": the way out, on a line of its own above the rest. */
+nav a.back {
+  display: block;
+  margin-top: 0.75rem;
+  color: var(--link);
+  font-weight: 600;
+  text-align: center;
+}
+
+nav a.back + ul {
+  margin-top: 0;
 }
 
 @media (max-width: 30rem) {

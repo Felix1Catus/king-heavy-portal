@@ -31,6 +31,8 @@ from .models import ActivityEvent, Secret, SiteSettings, TestAddress
 
 logger = logging.getLogger(__name__)
 
+admin.site.index_title = "Home"
+
 
 def environment(request):
     """Unfold's header badge: never silent about test mode, a pause or a fake provider."""
@@ -299,6 +301,10 @@ class SecretAdmin(ModelAdmin):
 
     form = SecretForm
     list_display = ("name_shown", "saved")
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form = super().get_form(request, obj, change=change, **kwargs)
+        return type(form.__name__, (form,), {"request": request})
 
     def has_module_permission(self, request):
         return request.user.has_perm("accounts.manage_secrets")

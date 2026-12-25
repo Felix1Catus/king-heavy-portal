@@ -25,8 +25,10 @@ To try the import, use the made-up spreadsheets in `tests/db/fixtures/imports/`.
 ## People and sign-in
 - The owner is the superuser made with `createsuperuser`. Everyone else is added by the owner or an
   Admin under Users, with one of the roles Admin, Manager or Staff.
-- The owner, Admins and Managers set up an authenticator app at their first sign-in; the page also
-  gives recovery codes to keep.
+- The owner, Admins and Managers are asked to set up an authenticator app at their first sign-in;
+  the page also gives recovery codes to keep. "Skip for now" passes it; it can be set up later under
+  "Two-factor authentication" in the account menu, and is needed to change the test list, test mode
+  or a provider key.
 - Lost phone: the owner deletes that person's entry under Authenticators. If the owner has lost both
   the phone and the codes, on the server:
   `manage.py shell -c "from allauth.mfa.models import Authenticator as A; A.objects.filter(user__email='owner@example.com').delete()"`

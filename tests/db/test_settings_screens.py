@@ -4,8 +4,9 @@ import pytest
 from auditlog.models import LogEntry
 from django.core import mail
 from django.core.cache import cache
+from django.utils import timezone
 
-from apps.core.models import ActivityEvent, SiteSettings, TestAddress
+from apps.core.models import ActivityEvent, Secret, SiteSettings, TestAddress
 from tests.conftest import PASSWORD, enrol, totp_code
 
 SETTINGS = "/admin/core/sitesettings/1/change/"
@@ -216,6 +217,36 @@ def test_a_wrong_password_or_code_changes_nothing(client, signed_in, page, wrong
     assert "The password or the code is not right." in response.content.decode()
     assert list(TestAddress.objects.values_list("address", flat=True)) == [MAIN]
     assert SiteSettings.load().test_mode is True
+    assert not changes().exists()
+
+
+@pytest.mark.parametrize("answers", [{}, {"password": PASSWORD, "code": "000000"}])
+@pytest.mark.parametrize("page", ["add", "change", "test mode", "provider key"])
+def test_without_an_authenticator_nothing_is_lifted(client, make_user, page, answers):
+    """Someone who skipped setting one up is told to, not that the password is wrong."""
+    entry = listed()
+    owner = make_user("owner")
+    owner.skipped_authenticator_at = timezone.now()
+    owner.save()
+    client.force_login(owner)
+    url = {
+        "add": f"{LIST}add/",
+        "change": f"{LIST}{entry.pk}/change/",
+        "test mode": TEST_MODE,
+        "provider key": "/admin/core/secret/add/",
+    }
+    data = {"channel": "sms", "address": "+19045550105", "label": "", **answers}
+    if page == "provider key":
+        data = {"name": "turnstile_secret", "value": "made-up-key"}
+    response = client.post(url[page], data)
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "This change needs an authenticator app." in content
+    assert '<a href="/accounts/2fa/totp/activate/">Set one up</a>' in content
+    assert "The password or the code is not right." not in content
+    assert list(TestAddress.objects.values_list("address", flat=True)) == [MAIN]
+    assert SiteSettings.load().test_mode is True
+    assert not Secret.objects.exists()
     assert not changes().exists()
 
 

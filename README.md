@@ -31,7 +31,7 @@ uv run python manage.py procrastinate worker --name=bulk --queues=bulk --concurr
 ```
 
 Open <http://localhost:8000/admin/> and sign in with the address and password given to
-`createsuperuser`. You are asked for the password again and then to set up an authenticator app.
+`createsuperuser`. You are asked for the password again and then to set up an authenticator app ("Skip for now" passes it).
 
 Nothing can be sent from a laptop set up this way: both providers are fake and test mode is forced.
 Use made-up data only; spreadsheets for the import are in `tests/db/fixtures/imports/`.

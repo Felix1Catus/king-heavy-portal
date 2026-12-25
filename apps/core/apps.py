@@ -11,6 +11,8 @@ class CoreConfig(AppConfig):
 
         from .activity import record_login
         from .models import SiteSettings
+        from .names import rename
 
+        rename()
         user_logged_in.connect(record_login)
         auditlog.register(SiteSettings)  # never Secret

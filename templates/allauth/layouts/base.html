@@ -1,4 +1,4 @@
-{% load i18n static %}
+{% load i18n static sign_in %}
 {% comment %}
 allauth's layout, its menu cut to the pages this portal offers. All the styling is in one static
 file: these pages are under the strict Content-Security-Policy, which allows no inline style or
@@ -23,20 +23,52 @@ script.
           </ul>
         {% endif %}
         {% block content %}{% endblock content %}
+        {% if user|must_set_up %}
+          {% comment %}The set-up page and the password re-entry before it: a way past both.{% endcomment %}
+          {% url 'mfa_activate_totp' as set_up_url %}
+          {% url 'account_reauthenticate' as again_url %}
+          {% if request.path_info == set_up_url or request.path_info == again_url %}
+            <form class="skip" method="post" action="{% url 'skip_authenticator' %}">
+              {% csrf_token %}
+              <button type="submit">Skip for now</button>
+            </form>
+          {% endif %}
+        {% endif %}
       </main>
       <nav>
-        <ul>
-          {% if user.is_authenticated %}
-            <li><a href="{% url 'account_change_password' %}">{% trans "Change Password" %}</a></li>
-            <li><a href="{% url 'mfa_index' %}">{% trans "Two-Factor Authentication" %}</a></li>
-            <li><a href="{% url 'account_logout' %}">{% trans "Sign Out" %}</a></li>
-          {% else %}
-            {% url 'account_login' as login_url %}
-            {% if request.path_info != login_url %}
-              <li><a href="{{ login_url }}">{% trans "Sign In" %}</a></li>
+        {% if user.is_authenticated %}
+          {% url 'account_change_password' as password_url %}
+          {% url 'mfa_index' as mfa_url %}
+          {% url 'account_logout' as logout_url %}
+          {% if user|must_set_up %}
+            {% comment %}Nothing that leads away from the way past: the set-up page and Skip.{% endcomment %}
+            {% url 'mfa_activate_totp' as set_up_url %}
+            {% url 'account_reauthenticate' as again_url %}
+            {% if request.path_info != set_up_url and request.path_info != again_url %}
+              <a class="back" href="{{ set_up_url }}">Back to setting up</a>
             {% endif %}
+          {% else %}
+            <a class="back" href="{% url 'admin:index' %}">Back to the portal</a>
           {% endif %}
-        </ul>
+          <ul>
+            {% if not user|must_set_up %}
+              {% if request.path_info != password_url %}
+                <li><a href="{{ password_url }}">{% trans "Change Password" %}</a></li>
+              {% endif %}
+              {% if request.path_info != mfa_url %}
+                <li><a href="{{ mfa_url }}">{% trans "Two-Factor Authentication" %}</a></li>
+              {% endif %}
+            {% endif %}
+            {% if request.path_info != logout_url %}
+              <li><a href="{{ logout_url }}">{% trans "Sign Out" %}</a></li>
+            {% endif %}
+          </ul>
+        {% else %}
+          {% url 'account_login' as login_url %}
+          {% if request.path_info != login_url %}
+            <ul><li><a href="{{ login_url }}">{% trans "Sign In" %}</a></li></ul>
+          {% endif %}
+        {% endif %}
       </nav>
     {% endblock body %}
     {% block extra_body %}{% endblock extra_body %}
