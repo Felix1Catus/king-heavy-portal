@@ -6,7 +6,6 @@ Stages 0 and a are built, on test data only.
 
 | # | question | until answered | from |
 |---|---|---|---|
-| 1 | Can the GitHub account's billing be fixed? The repository exists (pull request 1), but Actions refused to start: "recent account payments have failed or your spending limit needs to be increased". | CI has never run | first run, 2026-12-25 |
 | 2 | Is it right that a request to talk to a person always makes a lead? | yes, once a phone number is given | chat.md section 3 |
 | 3 | Are Move up and Move down buttons enough to reorder chat buttons, instead of dragging? | yes | chat.md section 7 |
 | 4 | Should a handover after a partial-lead alert send a second alert? | no; the lead is marked and due at once | chat.md section 4 |

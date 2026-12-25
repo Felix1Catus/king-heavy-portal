@@ -2,7 +2,11 @@
 
 One entry per task of `tasks.md`: each "done when" line, what proves it, what was not tested.
 The commit of a task is the one whose subject starts with its id.
-"Local" means a build machine with PostgreSQL 18.7 in Docker. Nothing has run on GitHub or on a server.
+"Local" means a build machine with PostgreSQL 18.7 in Docker. Entries below describe local runs unless they say otherwise. Nothing has run on a server.
+
+**First CI run (2026-12-25, commit a13a9f7):** both jobs passed on GitHub: `test` (unit, database,
+failure and browser tests on Chromium and WebKit, production checks, dependency audit) and `images`
+(both real images built, then the compose smoke test). Lines below that say these never ran are older.
 
 ## Stage 0: repository and skeleton
 
@@ -16,7 +20,7 @@ The commit of a task is the one whose subject starts with its id.
 
 **Tested:** the lines above; the `NAME_FILE` helper and the `DATABASE_URL` split with a separate password.
 **Since (2026-12-25):** the private repository exists and the code is in pull request 1. The first CI run
-did not start (account billing), so nothing has run on GitHub.
+did not start (account billing). The repository was then made public and CI ran (see the top).
 
 ### S2: app skeletons and the custom User
 | done when | proof | result |
@@ -32,7 +36,7 @@ did not start (account billing), so nothing has run on GitHub.
 ### S3: test harness and CI
 | done when | proof | result |
 |---|---|---|
-| CI green | `.github/workflows/ci.yml` | **not verified**: there is no GitHub repository yet. Its commands for this task pass when run by hand. |
+| CI green | `.github/workflows/ci.yml` | passed on GitHub, 2026-12-25 |
 | an outside socket call fails a test | `tests/unit/test_network_block.py::test_an_outside_socket_call_fails_the_test` | passed |
 | `import django` in chatengine fails `lint-imports` | `tests/unit/test_import_contracts.py::test_a_forbidden_import_breaks_the_build` | passed |
 
