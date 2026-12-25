@@ -231,3 +231,24 @@ blocks of the guide parse.
 **Not tested:** every `gcloud` command in the guide (none was run, flags are as the spec and Google's
 documentation give them); Docker's install steps on Debian 13; the DNS record.
 
+### A10: keyless deploy and rollback
+`ops/deploy.sh`, `ops/install.sh`, `.github/workflows/deploy.yml`. **No release has run on Google
+Cloud or GitHub, so the task stays open.** "Trial stack" below: `install.sh` run on the build machine
+against the real `compose.yaml` with stand-in images (no apt packages) from a local registry, other
+ports instead of 80 and 443, `gcplogs` and image pruning left out.
+
+| done when | proof | result |
+|---|---|---|
+| green sha gives HTTPS `/healthz` 200 | trial stack: first release, `/healthz` ok through Caddy | passed on the trial stack; **open** on the server |
+| red sha refused | `tests/unit/test_deploy.py::test_only_a_commit_that_passed_ci_is_released` (stand-in `gh`) | passed; **open** on GitHub |
+| previous sha rolls back | trial stack: v2, then v1 again | passed on the trial stack; **open** on the server |
+| failed healthcheck restores the old TAG | `test_a_release_that_does_not_come_up_puts_the_old_tag_back`; trial stack: a web image that cannot start, one that is unhealthy, a worker that exits | passed |
+| memory use recorded | `memory.log` on the trial stack | recorded there (16 GB machine); **open** on the e2-small |
+| a second deploy passes while `backup.sh` does not exist, and a changed ops file is then in `/opt/portal` | trial stack; `test_a_second_release_passes_before_there_is_a_backup_script`, `test_install_copies_the_release_and_keeps_the_servers_own_files` | passed (task A11 then removes the first half, as planned) |
+
+**Tested:** also a failed first release, a rollback that fails too, the server's `.env` and `app.env`
+kept, the Caddyfile updated in place; the workflow's shell steps with stand-ins (stops when variables
+are missing, builds only missing images, empties `/tmp/ops` first); actionlint 1.7.12 on both workflows.
+**Not tested:** the workflow on GitHub; Google's sign-in, `gcloud compute ssh`/`scp` through IAP and
+their flags; building the real images; an e2-small.
+

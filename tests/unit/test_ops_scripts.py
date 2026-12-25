@@ -12,42 +12,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.stubs import Stubs
+
 ROOT = Path(__file__).resolve().parents[2]
 OPS = ROOT / "ops"
 SCRIPTS = sorted(OPS.glob("**/*.sh"))
-
-
-class Stubs:
-    """A directory first on PATH, holding stand-in programs; `calls` lists what they were given."""
-
-    def __init__(self, directory):
-        self.bin = directory / "bin"
-        self.bin.mkdir()
-        self.log = directory / "calls"
-        self.log.touch()
-        self.env = {
-            **os.environ,
-            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-            "STUB_LOG": str(self.log),
-        }
-
-    def add(self, name, body="exit 0"):
-        stub = self.bin / name
-        stub.write_text(f'#!/usr/bin/env bash\necho "{name} $*" >>"$STUB_LOG"\n{body}\n')
-        stub.chmod(0o755)
-
-    def run(self, script, *args, **env):
-        return subprocess.run(  # noqa: S603
-            ["bash", str(script), *args],  # noqa: S607
-            env={**self.env, **env},
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-
-    @property
-    def calls(self):
-        return self.log.read_text().splitlines()
 
 
 @pytest.fixture

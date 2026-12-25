@@ -145,3 +145,50 @@ Run it again after changing a secret, then restart the containers.
   ```
 - `systemctl is-active apt-daily-upgrade.timer` answers `active`, and
   `sudo unattended-upgrade --dry-run` ends without an error.
+
+## 6. Releases from GitHub, without a stored key
+GitHub signs in as `portal-deploy` through workload identity, only from this repository's `main`.
+```bash
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc github --location=global \
+  --workload-identity-pool=github --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref \
+  --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
+NUMBER=$(gcloud projects describe "$P" --format='value(projectNumber)')
+DEPLOY="portal-deploy@$P.iam.gserviceaccount.com"
+gcloud iam service-accounts add-iam-policy-binding "$DEPLOY" --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+for role in artifactregistry.writer compute.viewer compute.osAdminLogin iap.tunnelResourceAccessor; do
+  gcloud projects add-iam-policy-binding "$P" --member="serviceAccount:$DEPLOY" --role="roles/$role" --condition=None
+done
+gcloud iam service-accounts add-iam-policy-binding "portal-vm@$P.iam.gserviceaccount.com" \
+  --member="serviceAccount:$DEPLOY" --role=roles/iam.serviceAccountUser
+
+# The repository's variables (Settings > Secrets and variables > Actions > Variables).
+gh variable set GCP_PROJECT --repo "$REPO" --body "$P"
+gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --repo "$REPO" \
+  --body "projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/github"
+gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --repo "$REPO" --body "$DEPLOY"
+gh variable set PORTAL_HOST --repo "$REPO" --body "$HOST"
+```
+Keep ten images of each name in the registry, so that a rollback finds its image. Run it with
+`--dry-run` first, read what it would delete, then again without.
+```bash
+cat >/tmp/cleanup.json <<'JSON'
+[
+  {"name": "keep-ten", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 10}},
+  {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"tagState": "any", "olderThan": "30d"}}
+]
+JSON
+gcloud artifacts repositories set-cleanup-policies portal --location=us-east1 \
+  --policy=/tmp/cleanup.json --dry-run
+```
+
+## 7. First release
+Run the `deploy` workflow (RUNBOOK, "Release and roll back"). Then, on the machine, make the owner's
+login:
+```bash
+cd /opt/portal
+sudo docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env \
+  run --rm web python manage.py createsuperuser
+```

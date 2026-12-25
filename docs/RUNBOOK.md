@@ -91,5 +91,22 @@ docker compose up -d --wait
 docker compose run --rm web python manage.py createsuperuser
 ```
 
-## Deploy, rollback, restore drill
-Not built yet: tasks A10 (deploy and rollback), A11 (backups) and A12 (rebuild drill).
+## Release and roll back
+The server is set up once, as `ops/gcp.md` says. After that a release is one click.
+
+**Release:** GitHub > Actions > deploy > Run workflow, on `main`, `sha` left empty. It refuses a
+commit whose CI run did not pass, builds the images the registry lacks, copies `ops/` to
+`/opt/portal` and runs `deploy.sh`: database up, workers stopped, migrations, everything up, Caddy
+reloaded. If the new web container is not healthy, a migration fails or a worker does not stay up,
+the previous image tag is put back and the run is red. It ends by asking
+`https://<portal>/healthz` for `ok`.
+
+**Roll back:** run the same workflow with the full commit id of the release to return to (the
+`release ...` lines of `/opt/portal/memory.log`). Migrations are never reversed, so every release
+has to run against the next one's schema: add first, remove a release later. If data is damaged, use
+a point-in-time restore. GitHub keeps run history for 90 days, so an older commit has no passed run
+to show and is refused: run CI on it again from a branch.
+
+**After a release:** `/opt/portal/memory.log` records each container's memory use.
+
+A Procrastinate upgrade has migrations marked `pre` and `post`: stop `web` and both workers for it.

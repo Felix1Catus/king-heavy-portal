@@ -1,0 +1,92 @@
+# Releases a commit to the server, by hand only: Actions > deploy > Run workflow. A private
+# repository on GitHub Free has no protected branches, so this checks CI itself.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit id to release. Empty for the newest; an older one rolls back.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # keyless sign-in to Google Cloud
+  actions: read # to ask whether CI passed
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GCP_PROJECT: ${{ vars.GCP_PROJECT }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      PORTAL_HOST: ${{ vars.PORTAL_HOST }}
+      ZONE: us-east1-b
+    steps:
+      - name: Stop here unless the repository variables are set
+        run: |
+          missing=
+          for name in GCP_PROJECT GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT PORTAL_HOST; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Nothing was deployed. Set these repository variables (ops/gcp.md):$missing"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+
+      - name: Require a green CI run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          green=$(gh run list --workflow ci.yml --commit "$sha" --status success --json databaseId --jq length)
+          if [ "$green" -eq 0 ]; then
+            echo "::error::CI has not passed on $sha. Nothing was deployed."
+            exit 1
+          fi
+          echo "SHA=$sha" >>"$GITHUB_ENV"
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          project_id: ${{ env.GCP_PROJECT }}
+
+      - name: Build and push the images the registry does not have yet
+        run: |
+          gcloud auth configure-docker us-east1-docker.pkg.dev --quiet
+          image="us-east1-docker.pkg.dev/$GCP_PROJECT/portal"
+          if ! docker manifest inspect "$image/web:$SHA" >/dev/null 2>&1; then
+            docker build -t "$image/web:$SHA" -f ops/web.Dockerfile .
+            docker push "$image/web:$SHA"
+          fi
+          # The database image has its own tag, raised by hand, so releases do not restart it.
+          db=$(sed -n 's|^ *image: .*/\(db:[^ ]*\).*|\1|p' ops/compose.yaml)
+          if ! docker manifest inspect "$image/$db" >/dev/null 2>&1; then
+            docker build -t "$image/$db" ops/db
+            docker push "$image/$db"
+          fi
+
+      - name: Copy ops/ to the server and install
+        run: |
+          on_server() {
+            gcloud compute "$@" --zone="$ZONE" --tunnel-through-iap --ssh-key-expire-after=10m --quiet
+          }
+          # /tmp/ops goes first: a second copy would land in /tmp/ops/ops and leave the old files.
+          on_server ssh portal-vm --command "sudo rm -rf /tmp/ops"
+          on_server scp --recurse ops portal-vm:/tmp/ops
+          on_server ssh portal-vm --command "sudo /tmp/ops/install.sh $SHA"
+
+      - name: The portal answers over HTTPS
+        run: curl --fail --silent --show-error --retry 30 --retry-delay 10 --retry-all-errors "https://$PORTAL_HOST/healthz"
