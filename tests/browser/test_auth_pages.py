@@ -114,7 +114,19 @@ def test_setting_up_the_app_can_be_skipped(page, live_server, errors, screen):
       return [document.fonts.status, out];
     }"""
     page.wait_for_timeout(1000)
-    assert account.is_visible(), account.evaluate(boxes)
+    if not account.is_visible():
+        for row in account.evaluate(boxes)[1]:
+            print("BOX", row)
+        print(
+            "MENU",
+            page.get_by_role("button", name="Menu").inner_text(),
+            page.viewport_size,
+            page.evaluate(
+                "[innerWidth, document.documentElement.clientWidth, "
+                "matchMedia('(min-width: 80rem)').matches]"
+            ),
+        )
+    assert account.is_visible()
     account.click()
     page.get_by_role("link", name="Two-factor authentication").click()
     expect(page).to_have_url(f"{live_server.url}/accounts/2fa/")
