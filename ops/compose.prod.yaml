@@ -1,0 +1,3 @@
+# The Google Cloud VM only: the gcplogs driver needs Google's metadata server.
+x-log: &log {logging: {driver: gcplogs}}
+services: {db: *log, web: *log, worker: *log, worker-bulk: *log, caddy: *log}

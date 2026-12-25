@@ -1,0 +1,59 @@
+{% load unfold %}
+{% if sheet_form %}
+  <form method="post" class="flex flex-wrap items-end gap-4 mb-6" novalidate>
+    {% csrf_token %}
+    {% for field in sheet_form %}
+      {% include "unfold/helpers/field.html" with field=field %}
+    {% endfor %}
+    {% component "unfold/components/button.html" with submit=1 name="action" value="reread" variant="default" class="mb-4" %}Read again{% endcomponent %}
+  </form>
+{% endif %}
+
+{% if form %}
+  <p class="mb-4">{{ sheet.count }} rows below the headings.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {{ form.headings }}
+    {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+    <div class="overflow-x-auto mb-6">
+      <table class="w-full border border-base-200 dark:border-base-800">
+        <thead>
+          <tr>
+            <th class="text-left px-3 py-2">Column</th>
+            <th class="text-left px-3 py-2">First values</th>
+            <th class="text-left px-3 py-2">Use as</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for name, locked, samples, field in form.columns %}
+            <tr class="border-t border-base-200 dark:border-base-800">
+              <td class="px-3 py-2 font-semibold">{{ name }}</td>
+              <td class="px-3 py-2">
+                {% if locked %}
+                  Never read
+                {% else %}
+                  {% for sample in samples %}<div>{{ sample|truncatechars:60 }}</div>{% empty %}(empty){% endfor %}
+                {% endif %}
+              </td>
+              <td class="px-3 py-2">{{ field }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="font-semibold mb-2">Which rows are rentals?</h2>
+    <p class="mb-4">
+      Other rows, such as towing, impound and motor club calls, are left out and nothing of them is kept.
+    </p>
+    {% include "unfold/helpers/field.html" with field=form.rule_all %}
+    {% include "unfold/helpers/field.html" with field=form.rule_column %}
+    {% component "unfold/components/button.html" with submit=1 name="action" value="values" variant="default" class="mb-4" %}Show its values{% endcomponent %}
+    {% if form.values %}
+      {% include "unfold/helpers/field.html" with field=form.rule_values %}
+    {% elif form.too_many %}
+      <p class="mb-4 text-red-600">That column has too many different values to choose from.</p>
+    {% endif %}
+    {% component "unfold/components/button.html" with submit=1 name="action" value="preview" %}Preview{% endcomponent %}
+  </form>
+{% endif %}

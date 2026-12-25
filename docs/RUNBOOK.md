@@ -1,0 +1,272 @@
+# Runbook
+
+## Run it on a laptop (Linux or WSL2 with Docker)
+```bash
+uv sync --locked
+docker run -d --name portal-pg -e POSTGRES_USER=portal -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=portal \
+  -p 127.0.0.1:5432:5432 -v portal-pg18:/var/lib/postgresql postgres:18.7-trixie
+printf 'DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal\nDJANGO_SECRET_KEY=local-only\nPROVIDER_SMS=fake\nPROVIDER_EMAIL=fake\nFORCE_TEST_MODE=1\n' > .env.local
+uv run python -c 'from cryptography.fernet import Fernet; print("FIELD_ENCRYPTION_KEYS=" + Fernet.generate_key().decode())' >> .env.local
+export UV_ENV_FILE=.env.local
+uv run python manage.py migrate
+uv run python manage.py createcachetable
+uv run python manage.py createsuperuser
+uv run python manage.py runserver
+# Background jobs, each in its own terminal (with UV_ENV_FILE set):
+uv run python manage.py procrastinate worker --name=rt --queues=alerts,default --concurrency=4
+uv run python manage.py procrastinate worker --name=bulk --queues=bulk --concurrency=1
+```
+`/healthz/web` says whether the web process reaches the database; `/healthz` also wants a heartbeat
+from both workers in the last 3 minutes, so it says `fail` for up to a minute after a start.
+
+To try the import, use the made-up spreadsheets in `tests/db/fixtures/imports/`. Uploads are kept in
+`media/` (git-ignored). With `PROVIDER_EMAIL=fake` a password reset mail goes nowhere.
+
+## People and sign-in
+- The owner is the superuser made with `createsuperuser`. Everyone else is added by the owner or an
+  Admin under Users, with one of the roles Admin, Manager or Staff.
+- The owner, Admins and Managers set up an authenticator app at their first sign-in; the page also
+  gives recovery codes to keep.
+- Lost phone: the owner deletes that person's entry under Authenticators. If the owner has lost both
+  the phone and the codes, on the server:
+  `manage.py shell -c "from allauth.mfa.models import Authenticator as A; A.objects.filter(user__email='owner@example.com').delete()"`
+- Forgotten password: "Forgot your password?" on the sign-in page, once mail is live (below). Until
+  then, on the server: `manage.py changepassword someone@example.com`.
+
+## Mail
+Password reset, error mail and notes to the owner are Django mail. All of it passes the test list:
+while test mode is on, only listed addresses receive anything, team members included. With
+`PROVIDER_EMAIL=fake` nothing leaves at all. Alerts and campaigns are not sent this way.
+
+To turn live mail on (needs the Postmark account and DNS access, errands X2 and X3):
+1. In Postmark add the sending domain and publish the DKIM TXT record and the Return-Path CNAME it
+   shows. The Return-Path record is what makes SPF pass for the domain.
+2. In the portal save the server token under Provider keys, and set "alerts sender email" under
+   Settings to an address of that domain.
+3. Put the team's addresses on the test list, those in `ADMIN_EMAILS` included.
+4. In `app.env` set `PROVIDER_EMAIL=live` and `ADMIN_EMAILS=`, then restart `web`, `worker` and
+   `worker-bulk`.
+5. Ask for a password reset for a listed person and check in the received message's headers that
+   `spf=pass` and `dkim=pass`.
+
+## Provider keys
+Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key
+is never shown again. In the database each is encrypted with `FIELD_ENCRYPTION_KEYS`, which is kept
+apart from the backups, with a copy offline. Without it the saved keys cannot be read: they would
+have to be typed in again.
+
+To change the encryption key:
+1. Make one: `uv run python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'`.
+2. Write it before the old one in `FIELD_ENCRYPTION_KEYS` (the `field_keys` secret file), with a comma
+   between them, and restart `web`, `worker` and `worker-bulk`.
+3. `manage.py rotate_secrets`. It re-encrypts all keys or, on an error, none.
+4. Take the old key out and restart again. Keep it with the offline copy for as long as a backup made
+   before step 3 is kept, or that backup's provider keys cannot be read after a restore.
+
+## Tests and checks (what CI runs)
+```bash
+export DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal
+uv run ruff format --check . && uv run ruff check . && uv run lint-imports
+uv run python manage.py makemigrations --check --dry-run
+uv run pytest -m "not browser"
+uv run playwright install --with-deps chromium webkit   # once
+DJANGO_ALLOW_ASYNC_UNSAFE=true uv run pytest -m browser --browser chromium --browser webkit
+```
+Where Playwright's own Chromium cannot be installed, set `PW_CHROMIUM_PATH` to one and pass only
+`--browser chromium`.
+
+## Run the container stack on a laptop or in CI
+Build both images, then run the smoke test (throwaway secrets, removed at the end):
+```bash
+docker build -t local/web:dev -f ops/web.Dockerfile .
+docker build -t local/db:18.7-2 ops/db
+ops/smoke.sh
+```
+To keep a stack running instead, make `ops/.env` (git-ignored) with `IMAGE=local`, `TAG=dev`,
+`SECRETS_DIR=../secrets`, `PORTAL_HOST=localhost`, `BACKUP_BUCKET=unused`; put the five secret files
+named in `ops/compose.yaml` in `secrets/`, readable by uids 10001 and 999; copy
+`ops/app.env.example` to `ops/app.env`; then
+```bash
+cd ops && docker compose up -d --wait db
+docker compose run --rm web python manage.py migrate
+docker compose run --rm web python manage.py createcachetable
+docker compose up -d --wait
+docker compose run --rm web python manage.py createsuperuser
+```
+
+## Release and roll back
+The server is set up once, as `ops/gcp.md` says. After that a release is one click.
+
+**Release:** GitHub > Actions > deploy > Run workflow, on `main`, `sha` left empty. It refuses a
+commit whose CI run did not pass, builds the images the registry lacks, copies `ops/` to
+`/opt/portal` and runs `deploy.sh`: database up, workers stopped, migrations, everything up, Caddy
+reloaded. If the new web container is not healthy, a migration fails or a worker does not stay up,
+the previous image tag is put back and the run is red. It ends by asking
+`https://<portal>/healthz` for `ok`.
+
+**Roll back:** run the same workflow with the full commit id of the release to return to (the
+`release ...` lines of `/opt/portal/memory.log`). Migrations are never reversed, so every release
+has to run against the next one's schema: add first, remove a release later. If data is damaged, use
+a point-in-time restore. GitHub keeps run history for 90 days, so an older commit has no passed run
+to show and is refused: run CI on it again from a branch.
+
+**After a release:** `/opt/portal/memory.log` records each container's memory use.
+
+A Procrastinate upgrade has migrations marked `pre` and `post`: stop `web` and both workers for it.
+
+## Backups
+| What | When | Where | Kept |
+|---|---|---|---|
+| WAL: every change | continuously, at most 5 minutes behind | `gs://PROJECT-portal/pg` | 30 days of point-in-time |
+| base backup | 03:30 Jacksonville (`portal-backup.timer`) and before every release | same | 30 days |
+| dump, encrypted to the owner's key | 07:00 UTC (the worker) | `gs://PROJECT-portal-dumps` | 90 days |
+
+`https://<portal>/healthz/backup` answers only `ok` or `fail`; Google's uptime check mails the owner on
+`fail`. The reason is in the web log: `dc logs web | grep healthz/backup` (`dc` as in `ops/gcp.md`
+section 9).
+
+| The log says | Do |
+|---|---|
+| the last attempt to archive WAL failed, or no WAL archived in 20 minutes | `dc logs db` for `barman-cloud-wal-archive`: bucket name, permissions. Nothing is lost while it fails, but the WAL piles up on the disk until it works again |
+| no base backup in 26 hours | `journalctl -u portal-backup`, then `sudo systemctl start portal-backup.service` |
+| the disk is over 85% full | `df -h`, `docker system df` |
+
+A release takes a base backup first and stops, changing nothing, if that fails. A failed nightly dump
+is an error mail to `ADMIN_EMAILS` and does not show in `/healthz/backup`: the monthly drill also
+looks at the newest file in the dumps bucket. Do not create tables or other objects in the `portal`
+database as the `postgres` superuser: the dump runs as `portal` and would fail on them.
+
+## Restore drill, monthly
+Proves that a new machine can be built from the bucket, the registry and Secret Manager alone. Note
+the time at the start. The drill machine can read the backups and cannot write them.
+
+**1. The machine,** from a laptop with `P` and `B` set as in `ops/gcp.md`, in a checkout of the
+released commit (its `ops/` must name the same database image):
+```bash
+gcloud iam service-accounts create portal-drill   # the first time only, like the grants below
+D="serviceAccount:portal-drill@$P.iam.gserviceaccount.com"
+for role in objectViewer legacyBucketReader; do
+  gcloud storage buckets add-iam-policy-binding "gs://$B" --member="$D" --role="roles/storage.$role"
+done
+for role in secretmanager.secretAccessor artifactregistry.reader logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$P" --member="$D" --role="roles/$role" --condition=None
+done
+# Without the portal-web tag: nothing on it is open to the internet.
+gcloud compute instances create portal-drill --zone=us-east1-b --machine-type=e2-small \
+  --image-family=debian-13 --image-project=debian-cloud --boot-disk-size=30GB \
+  --service-account="portal-drill@$P.iam.gserviceaccount.com" --scopes=cloud-platform \
+  --metadata=enable-oslogin=TRUE --shielded-secure-boot
+gcloud compute scp --recurse ops portal-drill:/tmp/ops --zone=us-east1-b --tunnel-through-iap
+gcloud compute ssh portal-drill --zone=us-east1-b --tunnel-through-iap
+```
+
+**2. Its settings.** Install Docker as in `ops/gcp.md` section 4 (the apt and `gcloud auth` lines; no
+swap or reboot settings), then `sudo cp -r /tmp/ops/. /opt/portal/`. In `/opt/portal` write:
+
+- `.env`: the live server's, with `PORTAL_HOST=localhost` and `PG_ARCHIVE_MODE=off`.
+- `release.env`: the live server's (`TAG=...`).
+- `app.env`: the live server's, with `PUBLIC_BASE_URL=https://localhost:8443`,
+  `ALLOWED_HOSTS=localhost,127.0.0.1`, `PROVIDER_SMS=fake`, `PROVIDER_EMAIL=fake`,
+  `FORCE_TEST_MODE=1`, and without the `BACKUP_CHECK` and `DUMP_BUCKET` lines.
+
+**Never start `worker` or `worker-bulk` here**, and never `up -d` without naming services: the copy
+holds real keys and queued jobs.
+
+**3. Keys, database, check:**
+```bash
+sudo /opt/portal/fetch-secrets.sh
+cd /opt/portal
+dc() { sudo docker compose -f compose.yaml -f compose.prod.yaml --env-file .env --env-file release.env "$@"; }
+dc run --rm --no-deps -u postgres --entrypoint restore.sh db portal
+dc up -d --wait db
+dc run --rm web python manage.py restore_check   # if it says "still replaying", run it again
+```
+`restore_check` prints the row counts and the age of the newest data, and fails unless the field keys
+from Secret Manager open the saved provider keys. (To a moment before some damage instead of the
+latest: add the time to the `restore.sh` line, as in `portal "2026-12-24 21:00:00+00"`.) The name after
+`restore.sh db` is the live server's `BACKUP_SERVER`.
+
+**4. The offline copy of the field keys** must open them too. Paste it from the password manager:
+```bash
+sudo install -m 600 -o 10001 /dev/null offline_keys
+sudo nano offline_keys
+dc run --rm -v "$PWD/offline_keys:/run/offline_keys:ro" \
+  -e FIELD_ENCRYPTION_KEYS_FILE=/run/offline_keys web python manage.py restore_check
+sudo rm offline_keys
+```
+
+**5. Look at it.** `dc up -d web caddy` on the machine; on the laptop
+`gcloud compute ssh portal-drill --zone=us-east1-b --tunnel-through-iap -- -L 8443:localhost:443`,
+then open `https://localhost:8443` (the certificate warning is expected), sign in and open a contact
+or a lead. Also look at the date of the newest file in `gs://$B-dumps`.
+
+**6. Record** a line in the table below, then remove the machine:
+```bash
+gcloud compute instances delete portal-drill --zone=us-east1-b
+```
+
+| date | minutes, start to check | age of newest data | offline keys opened them | by |
+|---|---|---|---|---|
+
+## Check a nightly dump, quarterly
+On the owner's laptop, not the drill machine: it cannot read the dumps, and the private key stays
+offline. In a checkout of the released commit, with `B` set. Everything sensitive goes in one folder
+that only you can open, removed at the end.
+```bash
+docker build -t local/web:dev -f ops/web.Dockerfile .
+docker build -t local/db:18.7-2 ops/db
+X=$(mktemp -d); mkdir -m 755 "$X/secrets" "$X/files"
+gcloud storage ls -l "gs://$B-dumps"                                     # pick the newest .gpg
+gcloud storage cp "gs://$B-dumps/NAME.psql.bin.gpg" "$X/files/dump.psql.bin.gpg"
+```
+Put the offline private key in `$X/files/private.asc` and the offline field keys in
+`$X/secrets/field_keys`. Then:
+```bash
+for n in django_secret_key db_password pg_superuser_password anymail_webhook_secret; do
+  openssl rand -hex 32 >"$X/secrets/$n"
+done
+chmod 644 "$X/secrets/"* "$X/files/"*      # readable inside the containers; $X itself stays private
+cp ops/app.env.example ops/app.env          # fake providers, test mode forced
+printf 'IMAGE=local\nTAG=dev\nSECRETS_DIR=%s\nPORTAL_HOST=localhost\nBACKUP_BUCKET=unused\n' \
+  "$X/secrets" >"$X/env"
+dc() { docker compose -p dumpcheck -f ops/compose.yaml --env-file "$X/env" "$@"; }
+dc up -d --wait db                          # never the workers
+dc run --rm -v "$X/files:/restore:ro" web sh -c 'gpg --batch --import /restore/private.asc &&
+  python manage.py dbrestore --decrypt --noinput --input-path /restore/dump.psql.bin.gpg &&
+  python manage.py restore_check'           # asks for the key passphrase
+dc down -v
+rm -rf "$X" ops/app.env
+```
+
+## If the server is lost
+1. Delete what is left of it (turn deletion protection off first). Make `portal-vm` again with the
+   `gcloud compute instances create` command of `ops/gcp.md` section 3 (the address and firewall rules
+   are still there, so the DNS does not change), then set it up as section 4 says.
+2. Copy `ops/` to `/opt/portal` and write `.env`, `app.env` and `release.env` as on the old server,
+   but with **`BACKUP_SERVER=portal2`** (then `portal3`, ...), so that the new WAL stays apart from
+   the old. `sudo /opt/portal/fetch-secrets.sh`.
+3. With `dc` as above, restore the old server's backups, then start the database:
+```bash
+dc run --rm --no-deps -u postgres --entrypoint restore.sh db portal
+dc run --rm --no-deps -u postgres --entrypoint barman-cloud-check-wal-archive db \
+  --cloud-provider google-cloud-storage "gs://$(sed -n 's/^BACKUP_BUCKET=//p' .env)/pg" portal2
+dc up -d --wait db
+dc run --rm web python manage.py restore_check
+```
+4. **Before the workers start:** `dc run --rm web python manage.py after_restore` pauses sending and
+   holds queued messages. That command comes with task B17: real sending must not be switched on before
+   it exists.
+5. `dc up -d`, then turn the timer on and take a base backup:
+```bash
+sudo cp systemd/portal-backup.service systemd/portal-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now portal-backup.timer
+sudo systemctl start portal-backup.service
+```
+The daily run prunes only the new name. After 30 days, delete the old name's files by hand, from the
+laptop: `gcloud storage rm --recursive "gs://$B/pg/portal"` (the old `BACKUP_SERVER`, never the new).
+
+## ZIP codes
+The chat and the delivery zones use the Florida and Georgia ZIP codes of GeoNames (CC BY 4.0).
+Download `https://download.geonames.org/export/zip/US.zip`, unzip it, then
+`manage.py load_zips US.txt` (on the server: copy `US.txt` into the `web` container first). Loading a
+newer file again updates town names and keeps each ZIP's delivery zone.

@@ -1,0 +1,44 @@
+{% load i18n static %}
+{% comment %}
+allauth's layout, its menu cut to the pages this portal offers. All the styling is in one static
+file: these pages are under the strict Content-Security-Policy, which allows no inline style or
+script.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block head_title %}{% endblock head_title %}</title>
+    <link rel="stylesheet" href="{% static 'accounts/auth.css' %}">
+    {% block extra_head %}{% endblock extra_head %}
+  </head>
+  <body>
+    {% block body %}
+      <header>King Heavy Equipment</header>
+      <main>
+        {% if messages %}
+          <ul class="messages">
+            {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+        {% block content %}{% endblock content %}
+      </main>
+      <nav>
+        <ul>
+          {% if user.is_authenticated %}
+            <li><a href="{% url 'account_change_password' %}">{% trans "Change Password" %}</a></li>
+            <li><a href="{% url 'mfa_index' %}">{% trans "Two-Factor Authentication" %}</a></li>
+            <li><a href="{% url 'account_logout' %}">{% trans "Sign Out" %}</a></li>
+          {% else %}
+            {% url 'account_login' as login_url %}
+            {% if request.path_info != login_url %}
+              <li><a href="{{ login_url }}">{% trans "Sign In" %}</a></li>
+            {% endif %}
+          {% endif %}
+        </ul>
+      </nav>
+    {% endblock body %}
+    {% block extra_body %}{% endblock extra_body %}
+  </body>
+</html>

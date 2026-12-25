@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: {interval: weekly}
+    ignore:
+      - dependency-name: django
+        versions: [">=5.3"] # stay on the 5.2 LTS
+  - package-ecosystem: docker
+    directories: [/ops, /ops/db]
+    schedule: {interval: weekly}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: weekly}

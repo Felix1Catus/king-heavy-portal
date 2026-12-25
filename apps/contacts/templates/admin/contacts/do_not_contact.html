@@ -1,0 +1,23 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  {% if contacts %}
+    <p class="mb-4">
+      Every phone and email of these contacts is opted out of everything, including any added later.
+      Only an Admin can undo it.
+    </p>
+    <ul class="list-disc mb-4 ms-6">
+      {% for contact in contacts %}
+        <li>{{ contact }}{% for method in contact.methods.all %}, {{ method.value }}{% endfor %}</li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="{% url 'admin:contacts_contact_do_not_contact' %}">
+      {% csrf_token %}
+      <input type="hidden" name="ids" value="{{ ids }}">
+      {% component "unfold/components/button.html" with submit=1 %}Do not contact{% endcomponent %}
+    </form>
+  {% else %}
+    <p>No contact was chosen.</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,108 @@
+[project]
+name = "king-heavy-portal"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "cryptography>=51.0.1",
+    "django>=5.2,<5.3",
+    "django-allauth[mfa]>=65.23.3",
+    "django-anymail>=15.3",
+    "django-auditlog>=3.4.3",
+    "django-dbbackup>=5.4.5",
+    "django-filter>=26.2",
+    "django-htmx>=1.29.0",
+    "django-import-export>=4.4.8",
+    "django-storages[google]>=1.14.6",
+    "django-taggit>=7.0.0",
+    "django-unfold>=0.113.0",
+    "email-validator>=2.4.0",
+    "gunicorn>=27.0.1",
+    "phonenumbers>=9.0.46",
+    "procrastinate[django]>=3.12.0",
+    "psycopg[binary]>=3.3.11",
+    "python-calamine>=0.11.0",
+    "python-gnupg>=0.5.7",
+    "twilio>=9.14.1",
+    "whitenoise>=6.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "axe-playwright-python>=0.1.10",
+    "coverage>=7.18.0",
+    "django-migration-linter>=7.0.0",
+    "factory-boy>=3.3.3",
+    "import-linter>=2.18",
+    "jsonschema>=4.26.0",
+    "pip-licenses>=6.0.2",
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "pytest-playwright>=0.10.0",
+    "pytest-socket>=0.8.1",
+    "pytest-timeout>=2.4.0",
+    "ruff>=0.17.8",
+    "time-machine>=3.6.0",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+testpaths = ["tests"]
+# pytest-socket: a test that opens a socket to any other host fails.
+addopts = "--strict-markers --allow-hosts=127.0.0.1,localhost,::1"
+markers = [
+    "browser: drives a real browser (run on its own, with DJANGO_ALLOW_ASYNC_UNSAFE=true)",
+    "failure: kills workers or injects faults",
+]
+# WhiteNoise warns that collectstatic has not run; tests do not need it to.
+filterwarnings = ["ignore:No directory at:UserWarning"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DJ", "DTZ", "S", "TID", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"config/settings/*" = ["F403", "F405"]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.importlinter]
+root_packages = ["apps", "chatengine", "config"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "chatengine is pure Python: no Django, and from apps only core.normalize"
+type = "forbidden"
+source_modules = ["chatengine"]
+forbidden_modules = ["django", "apps"]
+ignored_imports = [
+    "chatengine -> apps.core.normalize",
+    "chatengine.** -> apps.core.normalize",
+]
+unmatched_ignored_imports_alerting = "none"
+
+# The contract above ignores the chatengine -> normalize edge, so normalize needs its own.
+[[tool.importlinter.contracts]]
+name = "core.normalize imports no Django"
+type = "forbidden"
+source_modules = ["apps.core.normalize"]
+forbidden_modules = ["django"]
+
+[[tool.importlinter.contracts]]
+name = "only send, webhooks and reconcile import the providers"
+type = "protected"
+protected_modules = ["apps.messaging.providers"]
+allowed_importers = [
+    "apps.messaging.send",
+    "apps.messaging.webhooks",
+    "apps.messaging.reconcile",
+]
+
+[[tool.importlinter.contracts]]
+name = "imports never writes consent"
+type = "forbidden"
+source_modules = ["apps.imports"]
+forbidden_modules = ["apps.consent.services"]
+# Direct imports only: contacts.services may call consent.services to suppress an address.
+allow_indirect_imports = true

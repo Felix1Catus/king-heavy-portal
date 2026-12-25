@@ -1,0 +1,34 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  {% if pair %}
+    <p class="mb-4">
+      The phones, emails, tags and groups of the other contact move to the one you keep, which also
+      takes any name, company or notes it lacks. The other is hidden, not deleted. If either is marked
+      Do not contact, so is the one kept. Merging cannot be undone.
+    </p>
+    <ul class="list-disc mb-4 ms-6">
+      {% for contact in pair %}
+        <li>
+          <strong>{{ contact }}</strong>{% if contact.company %}, {{ contact.company }}{% endif %}
+          {% for method in contact.methods.all %}, {{ method.value }}{% endfor %}
+          {% for tag in contact.tags.all %}, #{{ tag.name }}{% endfor %}
+          {% for group in contact.groups.all %}, in {{ group.name }}{% endfor %}
+          , {{ contact.get_source_display }}{% if contact.do_not_contact_at %},
+          <span class="text-red-600">Do not contact</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+      {% for field in form %}
+        {% include "unfold/helpers/field.html" with field=field %}
+      {% endfor %}
+      {% component "unfold/components/button.html" with submit=1 %}Merge{% endcomponent %}
+    </form>
+  {% else %}
+    <p>Choose two contacts to merge in the list of contacts.</p>
+  {% endif %}
+{% endblock %}

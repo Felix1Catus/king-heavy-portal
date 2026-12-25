@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <p class="mb-4">{{ row }}, since {{ row.created_at|date:"Y-m-d" }}. Lifting it does not give consent back.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+    {% for field in form %}
+      {% include "unfold/helpers/field.html" with field=field %}
+    {% endfor %}
+    {% component "unfold/components/button.html" with submit=1 %}Lift the opt-out{% endcomponent %}
+  </form>
+{% endblock %}

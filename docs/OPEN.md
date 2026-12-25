@@ -1,0 +1,52 @@
+# Open questions for the owner
+
+Stages 0 and a are built, on test data only.
+
+## Questions
+
+| # | question | until answered | from |
+|---|---|---|---|
+| 2 | Is it right that a request to talk to a person always makes a lead? | yes, once a phone number is given | chat.md section 3 |
+| 3 | Are Move up and Move down buttons enough to reorder chat buttons, instead of dragging? | yes | chat.md section 7 |
+| 4 | Should a handover after a partial-lead alert send a second alert? | no; the lead is marked and due at once | chat.md section 4 |
+| 5 | Should an automatic email or text to the visitor be attachable to any chat step? | no; only after Confirm | tasks.md, Owner to confirm 3 |
+| 6 | If marketing text registration is late or refused, may the project finish with texts shown only on the fake provider? | no; launch checks wait for it | tasks.md, Owner to confirm 5 |
+| 7 | Staff see contacts and press Do not contact; only Managers and Admins change, merge, import and export. Right? | as built | D-029, D-030, D-036, D-041 |
+| 8 | Unit counts in the catalog are 317G 4, 325G 3, 35P 1 (the website's feed, which counts one unit kept out of use). Right? | as seeded; used by nothing yet | D-024 |
+
+Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
+
+## What the import's heading and lock rules still get wrong
+
+Found and tried with made-up sheets; no real export has been seen (X4). The person importing sees
+which row was taken for the headings and samples of every open column, and should check both. Say if
+any of these matters for a real export.
+
+| sheet | what happens | why it stays |
+|---|---|---|
+| "Social" written over "Security #" | the column is open | neither word is private alone; reading two lines as one heading is not built |
+| the upper heading line holds a word only in column A ("License" over "State", "Card" over "Number") | the column under it is open | it looks like a title ("Licensed to:"), and closing by titles shut phone and name columns (D-094) |
+| the second heading line holds a digit ("Birth (MM/DD/Y4)") | that line closes no column | a digit is what tells data from headings |
+| the second line has, under a column the portal reads, a word not listed in D-098 ("Renter" over "Tel.") | that line closes no column | accepting any word would take a person's row for headings |
+| no heading row at all, or headings naming nothing the portal knows | a later row, such as a walk-in, can be taken for the headings, and the rows above it are not imported | the price of D-099: skipping every narrower row also skipped the real headings under a letterhead |
+| the first person has no phone, the name column has a heading the portal does not know ("Account Name"), and a phone or email column says "No", "Phone" or "E-mail" | that row is read as a second heading line, and a column where it says "Gift Card" or "Plate Compactor" is closed | the price of D-098 |
+| a merged "Driver License" group heading over "Number", "State", "Expires" | only the first column under it is closed | the cells to the right of a merged heading read as blank |
+| a plate or licence column headed "Tag #", "DLN" or "DL_Number" | the column is open | not on the locked word list; "tag" alone would also close the portal's own Tags column |
+| a title such as "Lic # CGC0000" or "Plate compactor" directly above the headings, no blank row | a column with a heading the portal does not know ("Owner Name") is closed | it looks like a group heading (D-094) |
+| a tab file whose title holds two commas and whose rows hold "street, city, ST" addresses | read as comma separated, and the screen has no control to change it | older behaviour; save the file as .xlsx meanwhile |
+
+Also known: pressing Save twice while adding a new number on a contact saves it, then says a contact
+already has this number.
+
+## Needed from outside before stage a can close (errands of `tasks.md`)
+
+| id | what | what waits for it |
+|---|---|---|
+| X2 | Google Cloud, Postmark, Twilio and Cloudflare accounts in the company name | the server, live mail, backups |
+| X3 | DNS control | the server's address, SPF and DKIM |
+| X4 | A sample Towbook export | the last check of the import (A21) |
+| X8 | Names for Admin, Manager and Staff, and the team's test-list addresses and numbers | the role check on the server |
+| X10 | The dump key pair: public key committed as `ops/backup-public.asc` (expiry "never"), private key kept offline | the nightly dump |
+
+X5 (lawyer) is not needed for stage a, but no consent box has any effect until an Admin publishes
+wording.

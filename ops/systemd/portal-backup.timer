@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily portal base backup
+
+[Timer]
+OnCalendar=*-*-* 03:30 America/New_York
+# A run missed while the machine was off happens at the next start.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
