@@ -13,7 +13,9 @@ from tests.conftest import totp_code
 pytestmark = pytest.mark.browser
 
 PASSWORD = "a-long-test-password"
-SCREENS = {"desk": {"width": 1280, "height": 800}, "phone": {"width": 360, "height": 740}}
+# Not 1280 wide: there Unfold opens the sidebar and its next resize event closes it (it tests < 1280
+# to open and <= 1280 to close).
+SCREENS = {"desk": {"width": 1440, "height": 800}, "phone": {"width": 360, "height": 740}}
 
 
 @pytest.mark.parametrize("screen", SCREENS)
@@ -96,38 +98,10 @@ def test_setting_up_the_app_can_be_skipped(page, live_server, errors, screen):
     assert page.evaluate("window.violations") == []
 
     # It is still on offer, from the account menu at the foot of the sidebar.
-    # The icons are a web font: until it is in, each is a long word and the header can still move.
-    page.evaluate("document.fonts.ready.then(() => true)")
-    toggle = page.locator(".material-symbols-outlined:visible", has_text="left_panel_open")
-    toggle.click()
-    expect(page.get_by_role("button", name="Menu")).to_contain_text("left_panel_close")
-    account = page.locator("#nav-sidebar").get_by_text("owner@example.com").first
-    # Say what hides it, if something does: size and style of the name and each box around it.
-    boxes = """node => {
-      const out = [];
-      for (; node && node !== document.body; node = node.parentElement) {
-        const box = node.getBoundingClientRect(), style = getComputedStyle(node);
-        const name = node.id || node.className.toString().slice(0, 60);
-        out.push([node.tagName, name, box.x, box.y, box.width, box.height,
-          style.display, style.visibility]);
-      }
-      return [document.fonts.status, out];
-    }"""
-    page.wait_for_timeout(1000)
-    if not account.is_visible():
-        for row in account.evaluate(boxes)[1]:
-            print("BOX", row)
-        print(
-            "MENU",
-            page.get_by_role("button", name="Menu").inner_text(),
-            page.viewport_size,
-            page.evaluate(
-                "[innerWidth, document.documentElement.clientWidth, "
-                "matchMedia('(min-width: 80rem)').matches]"
-            ),
-        )
-    assert account.is_visible()
-    account.click()
+    # On a phone the sidebar starts closed; on a desktop it is open.
+    if screen == "phone":
+        page.locator(".material-symbols-outlined:visible", has_text="left_panel_open").click()
+    page.locator("#nav-sidebar").get_by_text("owner@example.com").first.click()
     page.get_by_role("link", name="Two-factor authentication").click()
     expect(page).to_have_url(f"{live_server.url}/accounts/2fa/")
     assert errors == []
