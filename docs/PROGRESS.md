@@ -266,3 +266,19 @@ only ends the wait); blocking queued messages on an opt-out and reading the lock
 campaign recipients (D6); STOP words and error 21610 (B16); Postmark suppression delete on a lift (B15,
 D7). **Also not tested:** WebKit and phones. The database triggers do not stop `TRUNCATE` or a
 person with owner rights on the database.
+
+### A17: merge duplicate contacts
+| done when | proof | result |
+|---|---|---|
+| methods and tags move | `tests/db/test_merge.py::test_phones_emails_tags_and_groups_move_and_nothing_is_deleted` | passed |
+| no ConsentEvent is updated, history follows `merged_into` | `test_consent_history_is_not_updated_and_follows_the_merge` (every consent row compared before and after) | passed |
+| the earliest `do_not_contact_at` and `_by` are kept, new addresses suppressed | `test_the_earlier_do_not_contact_wins_and_covers_every_address` (marked winner, loser and both), `test_an_older_mark_on_the_loser_replaces_a_newer_one` | passed |
+| loser hidden, nothing deleted | `test_a_merged_contact_is_hidden_and_its_page_leads_to_the_keeper` (list, search, group, member picker) | passed |
+
+**Tested:** a later write to a merged contact lands on the one kept; merged twice stays one step from
+the keeper; no self-merge or second merge; Managers and Admins merge two chosen from the list, Staff
+cannot; a contact that others were merged into cannot be deleted; the merge page in Chromium under the
+admin policy.
+**Not tested:** two people merging the same pair at the same moment (the rows are locked in one order);
+a large number of methods. Leads, messages and campaign recipients do not exist yet: their tasks must
+move them in `contacts/services.merge`. WebKit and phones.

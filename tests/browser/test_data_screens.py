@@ -11,6 +11,7 @@ from apps.accounts.models import User
 from apps.catalog.models import Attachment, Equipment, ZipCode
 from apps.consent.models import Suppression
 from apps.contacts.models import Contact, Group
+from apps.contacts.services import add_method
 from apps.messaging.models import Template
 from tests.conftest import enrol
 
@@ -180,4 +181,28 @@ def test_the_consent_screens_work(page, owner_page, errors):
     expect(page.locator("#result_list")).to_be_visible()
     clean()
     assert not Suppression.objects.active().exists()
+    assert errors == []
+
+
+def test_merging_two_contacts_works(page, owner_page, errors):
+    open_page, clean = owner_page
+    ann = Contact.objects.create(first_name="Ann", last_name="Lee")
+    add_method(ann, "phone", "9045550100")
+    other = Contact.objects.create(first_name="Ann", company="Lee Landscaping")
+    add_method(other, "email", "ann@example.com")
+
+    open_page("contacts/contact/")
+    for box in page.locator("input[name=_selected_action]").all():
+        box.check()
+    page.locator("select[name=action]").select_option("merge_selected")
+    page.get_by_role("button", name="Run").click()
+    expect(page.get_by_text("Which one is kept?")).to_be_visible()
+    clean()
+    page.locator(f"input[name=keep][value='{ann.pk}']").check()
+    page.get_by_role("button", name="Merge").click()
+    expect(page.get_by_text("Merged into Ann Lee.")).to_be_visible()
+    expect(page.locator("input[name=methods-1-value]")).to_be_visible()
+    clean()
+    other.refresh_from_db()
+    assert other.merged_into == ann
     assert errors == []

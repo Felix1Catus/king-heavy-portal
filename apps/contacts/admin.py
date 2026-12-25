@@ -20,7 +20,7 @@ from .filters import group_contacts, search
 from .forms import ContactActionForm, ContactForm, GroupForm, MethodFormSet
 from .models import Contact, ContactMethod, Group
 from .services import delete_method, save_method
-from .views import AllowView, DoNotContactView
+from .views import AllowView, DoNotContactView, MergeView
 
 
 def _table(headings, rows):
@@ -97,7 +97,7 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         ("do_not_contact_at", admin.EmptyFieldListFilter),
     )
     search_fields = ("first_name", "last_name", "company", "methods__value")
-    actions = ["add_tag", "add_to_group", "do_not_contact_selected"]
+    actions = ["add_tag", "add_to_group", "merge_selected", "do_not_contact_selected"]
     change_form_before_template = "admin/contacts/buttons.html"
     # Export: CSV only (xlsx would need openpyxl), with a byte order mark so that Excel reads it.
     resource_classes = [ContactResource]
@@ -107,7 +107,16 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     change_form_template = None
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("methods", "tags")
+        # A merged contact is hidden everywhere: its keeper stands for it.
+        shown = super().get_queryset(request).filter(merged_into=None)
+        return shown.prefetch_related("methods", "tags")
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if object_id.isdigit():
+            merged = Contact.objects.filter(pk=object_id).exclude(merged_into=None)
+            if kept := merged.values_list("merged_into", flat=True).first():
+                return redirect("admin:contacts_contact_change", kept)
+        return super().change_view(request, object_id, form_url, extra_context)
 
     def get_fields(self, request, obj=None):
         fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
@@ -121,7 +130,9 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     def get_urls(self):
         do_not_contact = DoNotContactView.as_view(model_admin=self)
         allow = AllowView.as_view(model_admin=self)
+        merge = MergeView.as_view(model_admin=self)
         return [
+            path("merge/", self.admin_site.admin_view(merge), name="contacts_contact_merge"),
             path(
                 "do-not-contact/",
                 self.admin_site.admin_view(do_not_contact),
@@ -195,6 +206,15 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     @admin.display(description="May contact", boolean=True)
     def may_contact(self, contact):
         return contact.do_not_contact_at is None
+
+    @admin.action(description="Merge two contacts", permissions=["change"])
+    def merge_selected(self, request, queryset):
+        ids = list(queryset.values_list("pk", flat=True))
+        if len(ids) != 2:
+            self.message_user(request, "Choose two contacts to merge.", level=messages.ERROR)
+            return None
+        chosen = urlencode([("id", pk) for pk in ids])
+        return redirect(f"{reverse('admin:contacts_contact_merge')}?{chosen}")
 
     @admin.action(description="Do not contact")
     def do_not_contact_selected(self, request, queryset):

@@ -179,6 +179,9 @@ ROWS = {
         "/admin/contacts/contact/do-not-contact/?id={contact}", SIGNED_IN,
     ),
     "admin:contacts_contact_allow": ("/admin/contacts/contact/{contact}/allow/", ADMINS),
+    "admin:contacts_contact_merge": (
+        "/admin/contacts/contact/merge/?id={contact}&id={other_contact}", MANAGERS,
+    ),
     # consent
     **admin_model(
         "consent/consenttext", "consent_consenttext", "{wording}",
@@ -246,6 +249,7 @@ def things(clean_queue, make_user):
         ).pk,
         "suppression": Suppression.objects.create(channel="sms", address="+19045550100").pk,
         "contact": contact.pk,
+        "other_contact": Contact.objects.create(first_name="Bo").pk,
         "contact_group": ContactGroup.objects.create(name="Best").pk,
         "tag": contact.tags.get().pk,
         "equipment": machine.pk,

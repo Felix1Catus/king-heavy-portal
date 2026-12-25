@@ -79,7 +79,7 @@ def filtered(params, queryset):
 
 def group_contacts(group):
     """A group's named members, plus whoever its saved filter matches."""
-    everyone = Contact.objects.all()
+    everyone = Contact.objects.filter(merged_into=None)
     chosen = Q(pk__in=group.members.values("pk"))
     params = {name: v for name, v in group.filter_params.items() if v not in (None, "")}
     if params:  # no filter adds nobody, not everybody

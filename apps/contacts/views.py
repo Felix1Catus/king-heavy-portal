@@ -1,11 +1,11 @@
-"""The Do not contact pages, routed by ContactAdmin."""
+"""The Do not contact and merge pages, routed by ContactAdmin."""
 
 from django import forms
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import FormView, TemplateView
 from unfold.views import UnfoldModelAdminViewMixin
-from unfold.widgets import UnfoldAdminTextInputWidget
+from unfold.widgets import UnfoldAdminRadioSelectWidget, UnfoldAdminTextInputWidget
 
 from apps.consent.services import CannotLift
 
@@ -52,7 +52,7 @@ class AllowView(UnfoldModelAdminViewMixin, FormView):
     form_class = LiftForm
 
     def contact(self):
-        return get_object_or_404(Contact, pk=self.kwargs["pk"])
+        return get_object_or_404(Contact, pk=self.kwargs["pk"], merged_into=None)
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(contact=self.contact(), **kwargs)
@@ -65,3 +65,48 @@ class AllowView(UnfoldModelAdminViewMixin, FormView):
             form.add_error(None, str(error))
             return self.form_invalid(form)
         return redirect("admin:contacts_contact_change", contact.pk)
+
+
+class MergeForm(forms.Form):
+    keep = forms.ChoiceField(label="Which one is kept?", widget=UnfoldAdminRadioSelectWidget)
+
+    def __init__(self, *args, pair, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["keep"].choices = [
+            (str(contact.pk), f"{contact}, added {contact.created_at:%Y-%m-%d}") for contact in pair
+        ]
+
+
+class MergeView(UnfoldModelAdminViewMixin, FormView):
+    title = "Merge contacts"
+    permission_required = "contacts.change_contact"
+    template_name = "admin/contacts/merge.html"
+    form_class = MergeForm
+
+    def pair(self):
+        """The two contacts named in the address, or nothing."""
+        ids = [value for value in self.request.GET.getlist("id") if value.isdigit()]
+        found = list(
+            Contact.objects.filter(pk__in=ids, merged_into=None)
+            .prefetch_related("methods", "tags", "groups")
+            .order_by("pk")
+        )
+        return found if len(found) == 2 else []
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "pair": self.pair()}
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(pair=self.pair(), **kwargs)
+
+    def form_valid(self, form):
+        pair = {str(contact.pk): contact for contact in self.pair()}
+        winner = pair.pop(form.cleaned_data["keep"])
+        (loser,) = pair.values()
+        try:
+            winner = services.merge(winner, loser, self.request.user)
+        except services.CannotMerge as error:
+            form.add_error(None, str(error))
+            return self.form_invalid(form)
+        messages.success(self.request, f"Merged into {winner}.")
+        return redirect("admin:contacts_contact_change", winner.pk)

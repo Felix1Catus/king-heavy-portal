@@ -13,9 +13,10 @@ def _addresses(contact):
 
 
 def events_for(contact):
-    """Events about the contact's addresses, and any that name the contact."""
+    """Events about the contact's addresses, and any that name it or one merged into it."""
+    names = [contact.pk, *contact.merged_from.values_list("pk", flat=True)]
     return (
-        ConsentEvent.objects.filter(_addresses(contact) | Q(contact_id=contact.pk))
+        ConsentEvent.objects.filter(_addresses(contact) | Q(contact_id__in=names))
         .select_related("text")
         .order_by("-occurred_at", "-pk")
     )

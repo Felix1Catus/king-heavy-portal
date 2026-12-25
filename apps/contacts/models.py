@@ -39,6 +39,15 @@ class Contact(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    # Set by contacts/services.merge. A merged contact is hidden, and never deleted by the merge.
+    merged_into = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.PROTECT,
+        related_name="merged_from",
+    )
     tags = TaggableManager(blank=True)
     created_at = models.DateTimeField("added", auto_now_add=True)
     updated_at = models.DateTimeField("changed", auto_now=True)
