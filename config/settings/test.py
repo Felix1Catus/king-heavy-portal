@@ -7,7 +7,7 @@ from .base import *
 SECRET_KEY = SECRET_KEY or "test-only-not-secret"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 FIELD_ENCRYPTION_KEYS = FIELD_ENCRYPTION_KEYS or [Fernet.generate_key().decode()]
-PROVIDER_SMS = PROVIDER_EMAIL = "fake"
+PROVIDER_SMS = PROVIDER_EMAIL = PROVIDER_TOWBOOK = "fake"
 FAKE_DELIVERS = True
 FORCE_TEST_MODE = False  # tests exercise the database switch
 INSTALLED_APPS = [*INSTALLED_APPS, "django_migration_linter"]

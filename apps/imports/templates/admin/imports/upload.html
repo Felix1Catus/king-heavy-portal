@@ -6,6 +6,9 @@
     Only rental customers are kept: the next page asks which rows are rentals. Licence, card, VIN,
     plate and birth date columns are never read into the portal.
   </p>
+  <p class="mb-4">
+    <a class="text-primary-600 underline" href="{% url 'admin:imports_importbatch_towbook' %}">Or sign in to Towbook and read your customers straight from it</a>
+  </p>
   <form method="post" enctype="multipart/form-data" novalidate>
     {% csrf_token %}
     {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}

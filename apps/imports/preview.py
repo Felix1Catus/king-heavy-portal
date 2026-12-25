@@ -13,6 +13,7 @@ from . import mapping, match
 from .models import ImportBatch, ImportRow
 from .parse import parse
 from .services import Status, load_sheet
+from .towbook.pull import PRACTICE_TAG
 
 OUTCOMES = {
     "new": "New",
@@ -35,12 +36,16 @@ def _rows(batch):
     sheet = load_sheet(batch)
     never = zip(sheet.names, sheet.locked, strict=True)
     columns = used["columns"] | {name.casefold(): mapping.IGNORE for name, no in never if no}
+    # Made-up people are tagged whatever the columns were mapped to.
+    pulled = getattr(batch, "towbook", None)
+    practice = [PRACTICE_TAG] if pulled and pulled.practice else []
     for number, cells in zip(sheet.numbers, sheet.rows, strict=True):
         row = ImportRow(batch=batch, row_number=number)
         if mapping.is_rental(used["row_rules"], sheet.cells(cells)):
             row.raw = mapping.kept(sheet.names, cells, columns)
             ordered = {name: row.raw[name] for name in sheet.names if name in row.raw}
             row.parsed, row.flags = parse(ordered, columns)
+            row.parsed["tags"] = list(dict.fromkeys(row.parsed["tags"] + practice))
         else:
             row.outcome = "excluded"
         yield row

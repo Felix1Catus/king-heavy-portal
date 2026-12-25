@@ -207,6 +207,7 @@ ROWS = {
         view=MANAGERS, add=MANAGERS, delete=NOBODY,
     ),
     "admin:imports_importbatch_conflicts": ("/admin/imports/importbatch/conflicts/", MANAGERS),
+    "admin:imports_importbatch_towbook": ("/admin/imports/importbatch/towbook/", MANAGERS),
 }  # fmt: skip
 
 
