@@ -20,5 +20,24 @@ uv run python manage.py makemigrations --check --dry-run
 uv run pytest -m "not browser"
 ```
 
+## Run the container stack on a laptop or in CI
+Build both images, then run the smoke test (throwaway secrets, removed at the end):
+```bash
+docker build -t local/web:dev -f ops/web.Dockerfile .
+docker build -t local/db:18.7-1 ops/db
+ops/smoke.sh
+```
+To keep a stack running instead, make `ops/.env` (git-ignored) with `IMAGE=local`, `TAG=dev`,
+`SECRETS_DIR=../secrets`, `PORTAL_HOST=localhost`, `BACKUP_BUCKET=unused`; put the five secret files
+named in `ops/compose.yaml` in `secrets/`, readable by uids 10001 and 999; copy
+`ops/app.env.example` to `ops/app.env`; then
+```bash
+cd ops && docker compose up -d --wait db
+docker compose run --rm web python manage.py migrate
+docker compose run --rm web python manage.py createcachetable
+docker compose up -d --wait
+docker compose run --rm web python manage.py createsuperuser
+```
+
 ## Deploy, rollback, restore drill
 Not built yet: tasks A10 (deploy and rollback), A11 (backups) and A12 (rebuild drill).

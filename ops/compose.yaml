@@ -1,0 +1,64 @@
+# Laptop and CI use this file alone; the server adds compose.prod.yaml. See docs/RUNBOOK.md.
+name: portal
+
+x-app: &app
+  image: ${IMAGE}/web:${TAG}
+  env_file: app.env
+  secrets: [django_secret_key, db_password, field_keys, anymail_webhook_secret]
+  restart: unless-stopped
+  depends_on: {db: {condition: service_healthy}}
+  stop_grace_period: 45s
+  volumes: ["media:/app/media"] # uploads: web writes, workers read, deploys keep them
+
+services:
+  db:
+    image: ${IMAGE}/db:18.7-1 # own tag, so releases do not restart PostgreSQL
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
+      BACKUP_BUCKET: "${BACKUP_BUCKET}"
+    secrets: [pg_superuser_password, db_password]
+    volumes: ["pgdata:/var/lib/postgresql"]
+    command:
+      - postgres
+      - -c
+      - archive_mode=${PG_ARCHIVE_MODE:-off}
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=barman-cloud-wal-archive --cloud-provider google-cloud-storage --gzip gs://${BACKUP_BUCKET}/pg ${BACKUP_SERVER:-portal} %p
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres] # TCP, so not the init server
+      interval: 5s
+      retries: 20
+
+  web:
+    <<: *app
+    command: gunicorn config.wsgi:application -b 0.0.0.0:8000 --workers 2 --threads 4
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u;u.urlopen('http://127.0.0.1:8000/healthz/web',timeout=3)"]
+      interval: 10s
+
+  worker:
+    <<: *app
+    command: python manage.py procrastinate worker --name=rt --queues=alerts,default --concurrency=4 --shutdown-graceful-timeout 30
+
+  worker-bulk:
+    <<: *app
+    command: python manage.py procrastinate worker --name=bulk --queues=bulk --concurrency=1 --shutdown-graceful-timeout 30
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: {PORTAL_HOST: "${PORTAL_HOST}"}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy_data:/data", "caddy_config:/config"]
+
+volumes: {pgdata: {}, media: {}, caddy_data: {}, caddy_config: {}}
+
+secrets:
+  django_secret_key: {file: "${SECRETS_DIR:-/etc/portal/secrets}/django_secret_key"}
+  db_password: {file: "${SECRETS_DIR:-/etc/portal/secrets}/db_password"}
+  pg_superuser_password: {file: "${SECRETS_DIR:-/etc/portal/secrets}/pg_superuser_password"}
+  field_keys: {file: "${SECRETS_DIR:-/etc/portal/secrets}/field_keys"}
+  anymail_webhook_secret: {file: "${SECRETS_DIR:-/etc/portal/secrets}/anymail_webhook_secret"}

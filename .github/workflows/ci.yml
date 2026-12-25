@@ -51,3 +51,16 @@ jobs:
         run: uv run pytest -m "not browser"
       - name: Audit dependencies
         run: uv export --frozen --no-emit-project -o req.txt && uvx pip-audit@2.10.1 -r req.txt --require-hashes --disable-pip
+
+  # The only place the two images are built: the build machines so far cannot reach Debian or PGDG.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the web and database images
+        run: |
+          docker build -t local/web:dev -f ops/web.Dockerfile .
+          docker build -t local/db:18.7-1 ops/db
+      - name: Compose smoke test
+        run: ops/smoke.sh

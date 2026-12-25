@@ -1,0 +1,24 @@
+# One site. Caddy gets the certificate and drops X-Forwarded-* sent by clients, so the last
+# X-Forwarded-For entry is the visitor. No access log: paths such as /c/<token> carry secrets.
+{$PORTAL_HOST} {
+	encode zstd gzip
+
+	@chat path /chat/*
+	request_body @chat {
+		max_size 16KB
+	}
+	@intake path /api/intake/*
+	request_body @intake {
+		max_size 32KB
+	}
+	@inbound path /anymail/postmark/inbound/*
+	request_body @inbound {
+		max_size 50MB
+	}
+	@other not path /chat/* /api/intake/* /anymail/postmark/inbound/*
+	request_body @other {
+		max_size 12MB
+	}
+
+	reverse_proxy web:8000
+}

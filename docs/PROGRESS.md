@@ -42,3 +42,26 @@ jobs, a rolled-back defer leaves no job, periodic tasks do not run; `ruff`, `lin
 **Not tested:** any workflow run on GitHub; Dependabot.
 **For task A2:** when `apps/core/normalize.py` exists, add an import contract that it imports no Django
 (the chatengine contract ignores that one edge, so it does not follow it).
+
+### S4: containers and proxy
+The done-when line is one script, `ops/smoke.sh`, which CI runs after building both images.
+
+| done when (on a laptop and in CI, local `SECRETS_DIR`, no GPG key) | result on stand-in images, local |
+|---|---|
+| compose up, both workers stay up, `migrate`, `/healthz/web` 200 | passed |
+| a file written by web is readable in worker | passed |
+| `barman-cloud-wal-archive --version` runs in db | **not run** in the database image |
+
+**The real images have never been built.** The build machine cannot reach `deb.debian.org`,
+`apt.postgresql.org` or ghcr.io, so the local run used stand-ins: `ops/web.Dockerfile` without its
+`apt-get` step (and with the build machine's proxy certificate), and plain `postgres:18.7-trixie` with
+`ops/db/init/`. Separately, barman 3.21.0's `barman-cloud-*` commands were installed and run on a Debian
+trixie Python image.
+
+**Tested:** compose files parse (with and without `compose.prod.yaml`); `caddy validate`; `uv sync
+--locked --no-dev` and `collectstatic` with prod settings in the web image; migrations through the
+`portal` role made by the init script; a static file and `/healthz/web` through Caddy over HTTPS;
+`/healthz/web` answers 503 `fail` without a database (`tests/db/test_health.py`).
+**Not tested:** both `apt-get` steps (so `postgresql-client-18`, `gnupg` and the Barman compile); the GPG
+key import with a key file; the `gcplogs` driver; anything on GitHub or a server.
+**Role matrix (task A5):** `/healthz/web` needs its row (everyone).
