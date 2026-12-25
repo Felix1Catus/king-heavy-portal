@@ -382,14 +382,15 @@ move them in `contacts/services.merge`. WebKit and phones.
 | done when | proof | result |
 |---|---|---|
 | xlsx, xls and cp1252 csv fixtures | `tests/db/test_import.py::test_each_format_is_uploaded_and_read` (three files, `tests/db/fixtures/imports/`) | passed |
-| size and row limits enforced | `test_a_file_over_10_mb_is_refused`, `test_an_xlsx_that_unpacks_past_100_mb_is_refused` (also with a false declared size), `test_more_than_50000_rows_are_refused_by_the_worker`, `test_50000_rows_below_the_headings_are_taken` | passed |
+| size and row limits enforced | `test_a_file_over_10_mb_is_refused`, `test_an_xlsx_that_unpacks_past_100_mb_is_refused` (also with a false declared size), `test_more_than_50000_rows_are_refused_by_the_worker`, `test_50000_rows_below_the_headings_are_taken`; see also Review fixes below | passed |
 | worker reads the file web saved | `tests/failure/test_worker.py::test_a_real_worker_reads_the_file_the_web_saved` (a real worker process) | passed |
 
 **Tested:** UTF-8 (with a byte order mark) and Windows-1252; comma, semicolon, tab and bar files; a
 phone typed into Excel as a number and a date come out as text; the header row is guessed below title
 rows; blank and repeated headings get names; unreadable, empty and UTF-16 files say why; a repeated
 file is warned about; Staff are refused; a file that keeps stopping the worker is given up. A workbook that declares a
-stray cell far below its data is refused before it is parsed (D-080); the separator of a CSV file is found
+stray cell far below its data is refused before it is parsed (D-080); one that does not say so is stopped
+by the reader's memory limit (D-087); the separator of a CSV file is found
 also when titles and names hold commas (D-049).
 **Not tested:** a real Towbook export (errand X4): the fixtures are made up by
 `make_fixtures.py`. An `.xls` or `.xlsx` saved by Excel itself (they are written by xlwt and openpyxl).
@@ -400,7 +401,7 @@ here).
 | done when | proof | result |
 |---|---|---|
 | reordered headers reuse the mapping | `tests/db/test_import.py::test_reordered_headings_reuse_the_mapping` (`calls_newer.csv`) | passed |
-| licence, VIN, DOB columns cannot be mapped | `test_private_headings_are_locked`, `test_private_columns_cannot_be_mapped_or_used_as_the_rule` (also posted by hand) | passed |
+| licence, VIN, DOB columns cannot be mapped | `test_private_headings_are_locked`, `test_private_columns_cannot_be_mapped_or_used_as_the_rule` (also posted by hand), `test_a_wordy_title_line_does_not_unlock_the_private_columns` | passed |
 | excluded rows store empty raw | `test_excluded_rows_store_nothing_and_others_only_mapped_columns` | passed |
 
 **Tested:** targets suggested from headings and cells; other headings pre-filled from matching names;
@@ -486,3 +487,36 @@ preview names a differing field as `first_name`.
 **Not tested:** WebKit (CI runs it); Firefox and real phones (one phone-size look only); the container
 images (they cannot be built here); gunicorn and Caddy in front of the merged app; anything on GitHub,
 Google Cloud or with a provider; a real Towbook export (X4).
+
+## Review fixes (two reviews of stage a, after A22)
+Commits whose subjects start "Review:". All eight findings held and were fixed; each has a test that
+failed before its fix.
+
+| finding | proof |
+|---|---|
+| CI's second browser would fail on a job left queued by the first | the browser run with `--browser chromium` twice: 1 failed before, 18 passed after |
+| a wordy title line was taken for the heading row, leaving licence and DOB columns open (D-086) | `test_the_header_row_guess`, `test_a_wordy_title_line_does_not_unlock_the_private_columns` |
+| the upload limits could be passed: bytes after a zip, OpenDocument named `.xlsx`, a sheet with no or a single-quoted dimension (D-087) | `test_bytes_after_a_zip_do_not_get_it_past_the_checks`, `test_a_file_that_is_not_what_its_name_says_is_refused`, `test_a_sheet_that_stretches_far_past_its_data_is_refused`, `test_a_sheet_that_needs_too_much_memory_stops_only_its_reader`, `test_blank_lines_of_a_csv_are_not_built_into_rows` |
+| "Read again" parsed an unread sheet inside the web process | `test_another_sheet_of_a_workbook_is_read_by_a_worker`, `test_a_choice_the_worker_cannot_read_keeps_what_was_read_before` |
+| saving a contact's page undid a Do not contact or a merge made meanwhile | `test_saving_the_page_keeps_a_do_not_contact_made_meanwhile`, `test_saving_the_page_keeps_a_merge_made_meanwhile` |
+| numbers and addresses reached the log, error mail and the database server's log (D-088) | `test_what_postgresql_quotes_from_a_row_is_neither_logged_nor_mailed`, the two forced-500 tests of `tests/db/test_mail.py`, `test_the_database_server_logs_no_row_values` |
+| the guide put the private dump key and an opened dump into the checkout | `test_keys_and_dumps_left_in_the_checkout_are_ignored`, `test_the_guide_writes_no_key_or_dump_into_the_checkout` |
+| "Do not contact" for a few hundred contacts answered 414 | `test_do_not_contact_for_every_contact_on_a_long_list` (1,101 contacts) |
+
+**Full run after the fixes (2026-12-25, local):** unit 165 passed, database 481 passed, failure 4
+passed, none skipped; browser 9 passed on Chromium, and 18 passed with `--browser chromium` given
+twice. There are no provider tests yet: the providers come with later tasks. `ruff`, `lint-imports` (4
+kept), `makemigrations --check`, `check`, `check --deploy` on prod settings, the vendored hashes,
+`actionlint` and `docker compose config` clean; `lintmigrations` no errors, the same 3 warnings.
+
+**Also run by hand:** gunicorn and one real worker on a fresh database, driven with Chromium: a titled
+CSV, `calls.xlsx`, "Read again" with another row, a padded `.xlsx`, and Do not contact for 700 contacts
+chosen with "Select all". The database log settings were tried on a throwaway PostgreSQL 18.7
+container. The image build context was listed with the new `.dockerignore`.
+
+**Speed and memory of the reader:** 50,001 rows of 14 columns 1.5 s, of 30 columns 3 s, of 200 mostly
+empty columns 5 s and about 430 MB; its limit is 768 MiB.
+
+**Not tested:** WebKit (CI runs it); the images, and so the reading process inside a container; the
+reader's limit on the e2-small itself; `pip-audit` was not run again (no dependency changed).
+
