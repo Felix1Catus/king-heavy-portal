@@ -557,6 +557,10 @@ sheet of the most text allowed in non-Latin letters.
 on the e2-small itself; a real Towbook export (X4), so the heading and lock rules are untried on real
 headings; `pip-audit` (no dependency changed).
 
-**Found and left as it is:** the phone and email rows of the contact page are still compared with the
-database at the time of the save, so a page left open puts back a number that somebody else has
-corrected since (seen with the test client). The review did not raise it.
+**Fixed afterwards:** the phone and email rows of the contact page were still compared with the
+database at the time of the save, so a page left open put back a number that somebody else had
+corrected since, or removed it. The rows now carry the value they were shown with, like the other
+fields (D-091): `test_an_older_page_does_not_put_back_a_corrected_number`,
+`test_an_older_page_cannot_change_a_number_corrected_meanwhile`,
+`test_an_old_number_given_to_somebody_else_does_not_block_the_older_page`,
+`test_the_page_still_edits_and_removes_its_own_numbers`. All five cases failed before the fix.

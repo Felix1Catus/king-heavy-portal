@@ -17,7 +17,7 @@ from apps.core import activity
 
 from .export import ContactResource
 from .filters import group_contacts, search
-from .forms import ContactActionForm, ContactForm, GroupForm, MethodFormSet
+from .forms import ContactActionForm, ContactForm, GroupForm, MethodForm, MethodFormSet
 from .models import Contact, ContactMethod, Group
 from .services import delete_method, save_method
 from .views import AllowView, DoNotContactView, MergeView
@@ -42,6 +42,7 @@ def _when(moment):
 
 class MethodInline(TabularInline):
     model = ContactMethod
+    form = MethodForm
     formset = MethodFormSet
     fields = ("kind", "value", "is_primary", "status")
     readonly_fields = ("is_primary", "status")

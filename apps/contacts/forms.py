@@ -34,17 +34,17 @@ class SeenTagField(TagField):
         return super().has_changed(initial_value, data_value)
 
 
-class ContactForm(forms.ModelForm):
-    """The page may have been open for a while. Each field carries the value it was shown with, so
-    that only what was typed is written (ContactAdmin.save_model), and what somebody else changed
-    meanwhile is neither put back nor written over without a word.
-    """
+STALE = (
+    "This was changed since this page was opened, so nothing was saved. "
+    "Reload the page and make your change again."
+)
 
-    class Meta:
-        model = Contact
-        fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
-        widgets = {"tags": UnfoldTagWidget}
-        field_classes = {"tags": SeenTagField}
+
+class ShownValuesForm(forms.ModelForm):
+    """A form on a page that may have been open for a while. Each field of a stored record carries,
+    in a hidden input, the value it was shown with. So only what was typed counts as edited, and
+    what somebody else changed meanwhile is neither put back nor written over without a word.
+    """
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -54,36 +54,65 @@ class ContactForm(forms.ModelForm):
                 sent = self.add_initial_prefix(name) in self.data
                 field.show_hidden_initial = sent or not self.is_bound
 
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance.pk:
+            for name in self.changed_data:
+                if self.changed_by_others(name):
+                    self.add_error(name, STALE)
+        return cleaned
+
+    def changed_by_others(self, name):
+        """The stored value is no longer what the page showed, nor what was typed over it."""
+        if not self.instance.pk or not self.fields[name].show_hidden_initial:
+            return False
+        shown = self._as_compared(name, self.data.get(self.add_initial_prefix(name)))
+        typed = self._as_compared(name, self.data.get(self.add_prefix(name)))
+        return self._as_compared(name, self.initial.get(name)) not in (shown, typed)
+
+    @staticmethod
+    def _as_compared(name, value):
+        """A value as posted or as stored, in one shape."""
+        return str(value or "").replace("\r\n", "\n").strip()
+
+
+class ContactForm(ShownValuesForm):
+    """The contact's own fields and tags. ContactAdmin.save_model writes only what was typed."""
+
+    class Meta:
+        model = Contact
+        fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
+        widgets = {"tags": UnfoldTagWidget}
+        field_classes = {"tags": SeenTagField}
+
     def clean_notes(self):
         return self.cleaned_data["notes"].replace("\r\n", "\n")  # browsers send CR LF
 
     def clean(self):
         cleaned = super().clean()
-        if not self.instance.pk:
-            return cleaned
-        for name in self.changed_data:
-            if not self.fields[name].show_hidden_initial:
-                continue
-            shown = self._as_compared(name, self.data.get(self.add_initial_prefix(name)))
-            typed = self._as_compared(name, self.data.get(self.add_prefix(name)))
-            if self._as_compared(name, self.initial.get(name)) not in (shown, typed):
-                self.add_error(
-                    name,
-                    "This was changed since this page was opened, so nothing was saved. "
-                    "Reload the page and make your change again.",
-                )
-        if "tags" not in self.changed_data:
+        if self.instance.pk and "tags" not in self.changed_data:
             cleaned.pop("tags", None)  # or save_m2m would put back the tags the page was shown with
         return cleaned
 
     @staticmethod
     def _as_compared(name, value):
-        """A value as posted or as stored, in one shape."""
-        if name == "tags":
-            if value is None or isinstance(value, str):
-                return parse_tags(value or "")
-            return sorted(tag.name for tag in value)
-        return str(value or "").replace("\r\n", "\n").strip()
+        if name != "tags":
+            return ShownValuesForm._as_compared(name, value)
+        if value is None or isinstance(value, str):
+            return parse_tags(value or "")
+        return sorted(tag.name for tag in value)
+
+
+class MethodForm(ShownValuesForm):
+    """One phone or email row of the contact page."""
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance.pk:
+            for name, field in self.fields.items():
+                if field.show_hidden_initial and name not in self.changed_data:
+                    cleaned[name] = self.initial[name]  # the row is checked as it now is
+        return cleaned
 
 
 class MethodFormSet(BaseInlineFormSet):
@@ -92,7 +121,12 @@ class MethodFormSet(BaseInlineFormSet):
         seen = set()
         for form in self.forms:
             data = getattr(form, "cleaned_data", {})
-            if data.get("DELETE") or not data.get("value"):
+            if data.get("DELETE"):
+                # Django drops the errors of a row ticked for removal, so it is asked again here.
+                if any(form.changed_by_others(name) for name in form.fields if name != "DELETE"):
+                    raise ValidationError(STALE)
+                continue
+            if not data.get("value"):
                 continue
             key = (form.instance.kind, form.instance.value)  # normalised by the model
             if key in seen:

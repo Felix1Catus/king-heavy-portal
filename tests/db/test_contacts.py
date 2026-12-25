@@ -16,7 +16,13 @@ from apps.contacts.admin import ContactAdmin
 from apps.contacts.export import safe_cell
 from apps.contacts.filters import UnknownFilter, group_contacts, search
 from apps.contacts.models import Contact, ContactMethod, Group
-from apps.contacts.services import add_method, delete_method, do_not_contact, merge
+from apps.contacts.services import (
+    add_method,
+    delete_method,
+    do_not_contact,
+    merge,
+    save_method,
+)
 from apps.core.models import ActivityEvent
 
 pytestmark = pytest.mark.django_db
@@ -314,6 +320,56 @@ def test_a_merge_made_while_the_page_is_saved_waits_for_the_save(client, sign_in
     assert seen == [False]  # it had to wait
     contact.refresh_from_db()
     assert contact.notes == "typed by hand\n\nOWES for March"
+
+
+def test_an_older_page_does_not_put_back_a_corrected_number(client, sign_in):
+    sign_in("Manager")
+    contact = make(phone="9045550100", email="ann@example.com")
+    fields = page_fields(client, contact)
+    number = contact.methods.get(kind="phone")
+    number.value = "+19045550199"  # somebody corrects it while the page is open
+    save_method(number)
+    fields = fields | {"company": "Lee Roofing"}
+    assert save(client, contact, fields).status_code == 302
+    contact.refresh_from_db()
+    assert contact.company == "Lee Roofing"
+    assert contact.methods.get(kind="phone").value == "+19045550199"
+    assert contact.methods.get(kind="email").value == "ann@example.com"
+
+
+@pytest.mark.parametrize("edit", [{"methods-0-value": "904 555 0111"}, {"methods-0-DELETE": "on"}])
+def test_an_older_page_cannot_change_a_number_corrected_meanwhile(client, sign_in, edit):
+    sign_in("Manager")
+    contact = make(phone="9045550100")
+    fields = page_fields(client, contact)
+    number = contact.methods.get()
+    number.value = "+19045550199"
+    save_method(number)
+    response = save(client, contact, fields | edit)
+    assert "changed since this page was opened" in inline_errors(response)
+    assert methods_of(contact) == [("phone", "+19045550199", True)]
+
+
+def test_an_old_number_given_to_somebody_else_does_not_block_the_older_page(client, sign_in):
+    sign_in("Manager")
+    contact = make(phone="9045550100")
+    fields = page_fields(client, contact)
+    number = contact.methods.get()
+    number.value = "+19045550199"
+    save_method(number)
+    make("Bo", phone="9045550100")  # the old number was theirs all along
+    assert save(client, contact, fields | {"company": "Lee Roofing"}).status_code == 302
+    assert methods_of(contact) == [("phone", "+19045550199", True)]
+
+
+def test_the_page_still_edits_and_removes_its_own_numbers(client, sign_in):
+    sign_in("Manager")
+    contact = make(phone="9045550100", email="ann@example.com")
+    fields = page_fields(client, contact)
+    assert fields["initial-methods-1-value"] == "+19045550100"  # rows are email, then phone
+    edit = {"methods-1-value": "904 555 0111", "methods-0-DELETE": "on"}
+    assert save(client, contact, fields | edit).status_code == 302
+    assert methods_of(contact) == [("phone", "+19045550111", True)]
 
 
 def test_the_screen_refuses_a_number_twice(client, sign_in):
