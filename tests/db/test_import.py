@@ -607,11 +607,12 @@ def test_other_headings_are_filled_from_matching_names(upload, submit, client):
     assert form["rule_column"].value() == ""  # the rule belongs to the headings it was made for
 
 
-def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, client):
+def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, client, run_jobs):
     rows = [["Fleet", "Call", "Report"], ["Name", "Tel", "Why"], ["Ann", "904-555-0100", "Rent"]]
     batch = upload("odd.csv", csv_bytes(rows))
     assert batch.mapping_used["header_row"] == 1  # wrong: only one heading is a name we know
     client.post(page(batch), {"action": "reread", "sheet": 0, "header_row": 2})
+    run_jobs()
     assert mapping_form(client, batch).sheet.names == ["Name", "Tel", "Why"]
     submit(batch, rule=("why", ["rent"]))
     assert batch.rows.get().raw == {"Name": "Ann", "Tel": "904-555-0100"}
@@ -620,12 +621,38 @@ def test_another_row_can_hold_the_headings_and_is_remembered(upload, submit, cli
     assert again.mapping_used["header_row"] == 2
 
 
-def test_another_sheet_of_a_workbook_can_be_read(upload, client):
+def test_another_sheet_of_a_workbook_is_read_by_a_worker(upload, client, run_jobs, monkeypatch):
     batch = upload("two.xlsx", two_sheets())
     assert batch.mapping_used == {"sheet": 0, "header_row": 1}  # the first filled one
     response = client.get(page(batch))
     assert response.context["sheet_form"].fields["sheet"].choices == [(0, "Cover"), (1, "Calls")]
+    opened, real = [], read.read
+    monkeypatch.setattr(
+        read, "read", lambda data, name, sheet=0: opened.append(sheet) or real(data, name, sheet)
+    )
+    choice = {"action": "reread", "sheet": 1, "header_row": 1}
+    response = client.post(page(batch), choice, follow=True)
+    assert "A background job is working" in response.content.decode()
+    assert opened == []  # the web pages open only what a worker has read
+    run_jobs()
+    assert opened == [1]
+    batch.refresh_from_db()
+    assert batch.mapping_used == {"sheet": 1, "header_row": 1}
+    assert batch.counts == {"rows": 1}
+    assert mapping_form(client, batch).sheet.names == ["Name", "Phone", "Email"]
+
+
+def test_a_choice_the_worker_cannot_read_keeps_what_was_read_before(upload, client, run_jobs):
+    batch = upload("two.xlsx", two_sheets())
+    client.post(page(batch), {"action": "reread", "sheet": 1, "header_row": 9})
+    run_jobs()
+    batch.refresh_from_db()
+    assert (batch.status, batch.error) == ("failed", "The sheet has no row 9.")
+    response = client.get(page(batch))
+    assert "The sheet has no row 9." in response.content.decode()
+    assert response.context["sheet"].names == ["Made for the office"]  # the earlier choice
     client.post(page(batch), {"action": "reread", "sheet": 1, "header_row": 1})
+    run_jobs()
     assert mapping_form(client, batch).sheet.names == ["Name", "Phone", "Email"]
 
 

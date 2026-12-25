@@ -73,7 +73,8 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
     def step(self, batch):
         """Which part of the page is shown."""
         read_once = bool(batch.file) and "header_row" in batch.mapping_used
-        if batch.status in WORKING or (batch.status == Status.UPLOADED and not read_once):
+        unread = not read_once or "reread" in batch.mapping_used
+        if batch.status in WORKING or (batch.status == Status.UPLOADED and unread):
             return "working"
         if read_once and batch.status in services.EDITABLE:
             asked = self.request.method == "POST" or self.request.GET.get("step") == "map"

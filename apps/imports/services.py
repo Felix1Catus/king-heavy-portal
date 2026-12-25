@@ -63,16 +63,30 @@ def _header_row(rows):
     return read.guess_header(rows)
 
 
+def _first_look(data, file_name):
+    """(sheet, rows, heading row) of the first sheet with something in it."""
+    for sheet in range(len(read.sheet_names(data, file_name))):
+        if rows := read.read(data, file_name, sheet):
+            return sheet, rows, _header_row(rows)
+    raise read.Unreadable("The file is empty.")
+
+
 def read_upload(batch):
-    """First look at the file: that it can be read, its first filled sheet and its headings."""
+    """A worker's look at the file: the first one, or at what was then chosen on screen."""
+    used = batch.mapping_used
+    chosen = used.get("reread")
+    if chosen is None and "header_row" in used:
+        return  # an earlier job has already read what was chosen last
     data = batch.read_file()
-    for sheet in range(len(read.sheet_names(data, batch.file.name))):
-        if rows := read.read(data, batch.file.name, sheet):
-            break
+    if chosen:
+        sheet, header = chosen["sheet"], chosen["header_row"] - 1
+        rows = read.read(data, batch.file.name, sheet)
+        if header >= len(rows):
+            raise read.Unreadable(f"The sheet has no row {header + 1}.")
     else:
-        raise read.Unreadable("The file is empty.")
-    header = _header_row(rows)
-    ImportBatch.objects.filter(pk=batch.pk, status=Status.UPLOADED).update(
+        sheet, rows, header = _first_look(data, batch.file.name)
+    # Not if another sheet or row was chosen meanwhile: that has a job of its own.
+    ImportBatch.objects.filter(pk=batch.pk, status=Status.UPLOADED, mapping_used=used).update(
         mapping_used={"sheet": sheet, "header_row": header + 1},
         counts={"rows": read.filled_below(rows, header)},
     )
@@ -88,13 +102,20 @@ def saved_mapping(sheet):
     return columns, exact.row_rules if exact else {}
 
 
+@transaction.atomic
 def change_sheet(batch, sheet, header_row):
-    """Read another sheet or take another row for the headings: the columns are asked again."""
-    return ImportBatch.objects.filter(pk=batch.pk, status__in=EDITABLE).update(
-        mapping_used={"sheet": sheet, "header_row": header_row},
-        status=Status.UPLOADED,
-        error="",
+    """Another sheet or heading row: a worker reads it first, then the columns are asked again.
+
+    What was read before stays until then, and for good if the choice cannot be read.
+    """
+    from .tasks import read_upload as read_job  # the task calls back into this package
+
+    chosen = {"sheet": sheet, "header_row": header_row}
+    changed = ImportBatch.objects.filter(pk=batch.pk, status__in=EDITABLE).update(
+        mapping_used={**batch.mapping_used, "reread": chosen}, status=Status.UPLOADED, error=""
     )
+    if changed:
+        jobs.defer(read_job, batch_id=batch.pk)
 
 
 @transaction.atomic

@@ -53,7 +53,8 @@ class ImportBatch(models.Model):
     mapping = models.ForeignKey(
         ImportMapping, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    # What this import uses: sheet, header_row, and once mapped, columns and row_rules.
+    # What this import uses: sheet, header_row, and once mapped, columns and row_rules. "reread"
+    # is a sheet and heading row chosen on screen that a worker has yet to read.
     mapping_used = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=10, choices=Status, default=Status.UPLOADED)
     counts = models.JSONField(default=dict, blank=True)
