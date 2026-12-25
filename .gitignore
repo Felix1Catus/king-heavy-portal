@@ -1,0 +1,18 @@
+# secrets and local data: never commit
+.env*
+app.env
+release.env
+secrets/
+var/
+media/
+
+# build and tool output
+.venv/
+__pycache__/
+*.py[cod]
+staticfiles/
+test-results/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
