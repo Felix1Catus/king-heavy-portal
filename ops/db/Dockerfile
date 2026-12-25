@@ -1,7 +1,7 @@
 # Build: docker build -t local/db:18.7-2 ops/db
 # Barman's cloud client tools run inside the database container (platform.md section 5).
 # Releases do not rebuild a tag the registry has: raise it in compose.yaml when this image changes.
-FROM postgres:18.7-trixie
+FROM postgres:19.0-trixie
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3-venv python3-dev libpq-dev gcc ca-certificates \
  && python3 -m venv /opt/barman \
