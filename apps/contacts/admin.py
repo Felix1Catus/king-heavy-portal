@@ -159,6 +159,15 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         activity.log("contacts.exported", request=request, count=queryset.count())
         return data
 
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.save()
+            return
+        # Only what was edited is written. The rest of obj is as it was when the request began, and
+        # a Do not contact or a merge saved since then must stand.
+        edited = [f.name for f in obj._meta.concrete_fields if f.name in form.changed_data]
+        obj.save(update_fields=[*edited, "updated_at"])
+
     def save_formset(self, request, form, formset, change):
         changed = formset.save(commit=False)
         for method in formset.deleted_objects:

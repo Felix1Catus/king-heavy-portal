@@ -9,10 +9,12 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from taggit.models import Tag
 
+from apps.consent.models import Suppression
+from apps.contacts.admin import ContactAdmin
 from apps.contacts.export import safe_cell
 from apps.contacts.filters import UnknownFilter, group_contacts, search
 from apps.contacts.models import Contact, ContactMethod, Group
-from apps.contacts.services import add_method, delete_method
+from apps.contacts.services import add_method, delete_method, do_not_contact, merge
 from apps.core.models import ActivityEvent
 
 pytestmark = pytest.mark.django_db
@@ -123,6 +125,41 @@ def test_a_manager_adds_and_edits_a_contact_on_screen(client, sign_in):
     ]
     assert contact.methods.get(kind="phone").raw == "904 555 0102"
     assert LogEntry.objects.get_for_object(contact).first().actor == manager
+
+
+def save_after(monkeypatch, meanwhile):
+    """Somebody else's `meanwhile` lands between the page's read of the contact and its save."""
+    real = ContactAdmin.save_form
+
+    def save_form(self, request, form, change):
+        meanwhile()
+        return real(self, request, form, change)
+
+    monkeypatch.setattr(ContactAdmin, "save_form", save_form)
+
+
+def test_saving_the_page_keeps_a_do_not_contact_made_meanwhile(client, sign_in, monkeypatch):
+    manager = sign_in("Manager")
+    contact = make(phone="904 555 0100")
+    save_after(monkeypatch, lambda: do_not_contact(contact, manager))
+    stored = list(contact.methods.all())
+    data = form_data(("email", "ann@example.com"), initial=stored, company="Lee Roofing")
+    assert client.post(f"{CONTACTS}{contact.pk}/change/", data).status_code == 302
+    contact.refresh_from_db()
+    assert contact.company == "Lee Roofing"
+    assert (contact.do_not_contact_by, bool(contact.do_not_contact_at)) == (manager, True)
+    stopped = Suppression.objects.active().values_list("address", flat=True)
+    assert sorted(stopped) == ["+19045550100", "ann@example.com"]  # the added one too
+
+
+def test_saving_the_page_keeps_a_merge_made_meanwhile(client, sign_in, monkeypatch):
+    manager = sign_in("Manager")
+    contact, keeper = make(), make("Bo")
+    save_after(monkeypatch, lambda: merge(keeper, contact, manager))
+    data = form_data(company="Lee Roofing")
+    assert client.post(f"{CONTACTS}{contact.pk}/change/", data).status_code == 302
+    contact.refresh_from_db()
+    assert contact.merged_into == keeper
 
 
 def test_the_screen_refuses_a_number_twice(client, sign_in):
