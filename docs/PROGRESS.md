@@ -523,3 +523,40 @@ empty columns 5 s and about 430 MB; its limit is 768 MiB.
 **Not tested:** WebKit (CI runs it); the images, and so the reading process inside a container; the
 reader's limit on the e2-small itself; `pip-audit` was not run again (no dependency changed).
 
+## Review fixes, second round (a review of the fixes above)
+All eight findings held, each reproduced or read in the code before anything was changed, and were
+fixed. Of 29 new tests, 27 fail without their fix (the row lock's checked by taking the lock out);
+the other two guard against a fix reaching too far.
+
+| finding | what it did before | proof |
+|---|---|---|
+| a group line, or a title with "vin", "card" or "plate" in a word, was taken for the headings (D-089) | licence and birth date columns open, shown and imported | `test_a_line_above_the_headings_is_not_taken_for_them`, `test_a_heading_written_over_two_lines_locks_its_columns`, `test_choosing_the_wrong_heading_row_does_not_unlock_the_columns`, `test_a_word_such_as_card_in_the_data_locks_nothing` |
+| nothing limited how many reading processes ran (D-090) | 8 mapping pages at once: 8 readers, 1.9 GB; now 1 reader, 0.4 to 0.65 GB | `test_only_one_reading_process_runs_at_a_time`, `test_the_web_says_busy_while_another_file_is_read`, `test_the_worker_waits_for_its_turn` |
+| the reader's answer had no limit (D-090) | a 455 KB file: caller 22 to 669 MB; now refused | `test_a_file_that_holds_too_much_text_is_refused`, `test_a_long_cell_is_cut_short`, `test_the_web_pages_are_given_a_summary_and_not_the_rows` |
+| one long cell made the address patterns quadratic | that upload's page was killed by gunicorn after 31 s; now 0.2 s | `test_a_long_cell_without_spaces_costs_next_to_nothing`, `test_addresses_are_still_found_in_a_long_list_without_spaces` |
+| an endless cell name in a sheet's dimension | minutes of CPU in the web process, before the reader | `test_a_dimension_with_endless_letters_is_refused_at_once` |
+| one reading process for every empty sheet (D-090) | 4 KB of 300 sheets: 44 s; 100,000 sheets: hours | `test_a_workbook_of_more_than_50_sheets_is_refused`, `test_one_reading_process_finds_the_first_filled_sheet` |
+| Caddy logged the query and Referer of every 502 (D-092) | searched numbers in gcplogs | `test_caddy_logs_no_query_no_referrer_and_no_link_token` |
+| saving a contact's page wrote over later changes (D-091) | notes and tags added meanwhile lost | `tests/db/test_contacts.py`: the five tests from `test_saving_an_untouched_page_changes_nothing_in_the_notes` on; `test_the_consent_screens_work` in Chromium |
+
+**Full run after these fixes (2026-12-25, local):** unit 166 passed, database 509 passed, failure 4
+passed, none skipped; browser 11 passed on Chromium, and 22 passed with `--browser chromium` given
+twice. `ruff`, `lint-imports` (4 kept), `makemigrations --check`, `check --deploy` on prod settings
+and the vendored hashes clean; `lintmigrations` no errors, the same 3 warnings.
+
+**Also run by hand:** gunicorn with 2 workers of 4 threads under 8 mapping pages at once, a long cell
+and eight padded uploads; the contact page saved in Chromium; the Caddyfile validated and its error
+log read from `caddy:2.11.9` with no upstream; the lock held from one container and refused in a
+second, both on one Docker volume.
+
+**Speed and memory:** reading 50,001 rows of 30 columns 3 s, of 200 mostly empty columns 6 s and about
+420 MB in the reader; a worker asking for those rows grows by about 170 MB, and by about 230 MB for a
+sheet of the most text allowed in non-Latin letters.
+
+**Not tested:** WebKit (CI runs it); the images and the compose stack; the reader's limit and the lock
+on the e2-small itself; a real Towbook export (X4), so the heading and lock rules are untried on real
+headings; `pip-audit` (no dependency changed).
+
+**Found and left as it is:** the phone and email rows of the contact page are still compared with the
+database at the time of the save, so a page left open puts back a number that somebody else has
+corrected since (seen with the test client). The review did not raise it.
