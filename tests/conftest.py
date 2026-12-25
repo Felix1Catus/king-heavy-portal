@@ -18,6 +18,13 @@ from procrastinate.contrib.django import app
 from apps.accounts.models import User
 
 
+@pytest.fixture(autouse=True)
+def media_root(settings, tmp_path):
+    """Uploads go to a folder of the test's own, never into the repository."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    return settings.MEDIA_ROOT
+
+
 # A flush skips Procrastinate's tables and drops rows that migrations seeded, hence both.
 @pytest.fixture
 def clean_queue(transactional_db, django_db_serialized_rollback):

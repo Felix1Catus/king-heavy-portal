@@ -282,3 +282,19 @@ admin policy.
 **Not tested:** two people merging the same pair at the same moment (the rows are locked in one order);
 a large number of methods. Leads, messages and campaign recipients do not exist yet: their tasks must
 move them in `contacts/services.merge`. WebKit and phones.
+
+### A18: import, upload and read
+| done when | proof | result |
+|---|---|---|
+| xlsx, xls and cp1252 csv fixtures | `tests/db/test_import.py::test_each_format_is_uploaded_and_read` (three files, `tests/db/fixtures/imports/`) | passed |
+| size and row limits enforced | `test_a_file_over_10_mb_is_refused`, `test_an_xlsx_that_unpacks_past_100_mb_is_refused` (also with a false declared size), `test_more_than_50000_rows_are_refused_by_the_worker`, `test_50000_rows_below_the_headings_are_taken` | passed |
+| worker reads the file web saved | `tests/failure/test_worker.py::test_a_real_worker_reads_the_file_the_web_saved` (a real worker process) | passed |
+
+**Tested:** UTF-8 (with a byte order mark) and Windows-1252; comma, semicolon, tab and bar files; a
+phone typed into Excel as a number and a date come out as text; the header row is guessed below title
+rows; blank and repeated headings get names; unreadable, empty and UTF-16 files say why; a repeated
+file is warned about; Staff are refused; a file that keeps stopping the worker is given up.
+**Not tested:** a real Towbook export (errand X4): the fixtures are made up by
+`make_fixtures.py`. An `.xls` or `.xlsx` saved by Excel itself (they are written by xlwt and openpyxl).
+The shared upload folder between containers (the compose smoke test covers it, and images do not build
+here).

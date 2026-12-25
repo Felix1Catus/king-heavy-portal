@@ -27,6 +27,15 @@ class Contact(models.Model):
     company = models.CharField(max_length=150, blank=True)
     notes = models.TextField(blank=True)
     source = models.CharField(max_length=12, choices=Source, default=Source.MANUAL)
+    # The import that added the contact, if one did.
+    source_batch = models.ForeignKey(
+        "imports.ImportBatch",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     # Set by contacts/services.py only. Every address of such a contact is opted out.
     do_not_contact_at = models.DateTimeField(
         "do not contact since", null=True, blank=True, editable=False

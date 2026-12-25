@@ -1,0 +1,17 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <p class="mb-4">
+    Only rental customers are kept: the next page asks which rows are rentals. Licence, card, VIN,
+    plate and birth date columns are never read into the portal.
+  </p>
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+    {% for field in form %}
+      {% include "unfold/helpers/field.html" with field=field %}
+    {% endfor %}
+    {% component "unfold/components/button.html" with submit=1 %}Upload{% endcomponent %}
+  </form>
+{% endblock %}

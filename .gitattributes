@@ -1,2 +1,4 @@
 # Vendored files are hashed byte for byte (VENDORED.md).
 **/vendor/** -text
+# Import fixtures are read byte for byte: one is Windows-1252.
+tests/db/fixtures/imports/** -text

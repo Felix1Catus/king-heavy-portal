@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from procrastinate.contrib.django.models import ProcrastinateJob
 from procrastinate.exceptions import AlreadyEnqueued
@@ -17,6 +18,7 @@ from procrastinate.exceptions import AlreadyEnqueued
 from apps.core import jobs
 from apps.core.models import ActivityEvent, Heartbeat
 from apps.core.tasks import rescue_stalled
+from apps.imports.models import ImportBatch
 
 from . import tasks
 
@@ -120,3 +122,20 @@ def test_a_killed_workers_job_runs_again(start_worker, run_jobs, settings):
     assert job.status == "succeeded"
     pids = [e.data["pid"] for e in ActivityEvent.objects.filter(verb="tests.ran")]
     assert sorted(pids) == sorted([worker.pid, os.getpid()])
+
+
+def test_a_real_worker_reads_the_file_the_web_saved(start_worker, client, sign_in, settings):
+    sign_in("Manager")
+    name = "calls_cp1252.csv"
+    data = (ROOT / "tests" / "db" / "fixtures" / "imports" / name).read_bytes()
+    file = SimpleUploadedFile(name, data)
+    client.post("/admin/imports/importbatch/add/", {"file": file, "source": "towbook"})
+    batch = ImportBatch.objects.get()
+
+    worker = start_worker(
+        "--queues=default", "--one-shot", TEST_MEDIA_ROOT=str(settings.MEDIA_ROOT)
+    )
+    assert worker.wait(timeout=45) == 0, output(worker)
+    batch.refresh_from_db()
+    assert (batch.status, batch.error) == ("uploaded", "")
+    assert batch.mapping_used == {"sheet": 0, "header_row": 4}

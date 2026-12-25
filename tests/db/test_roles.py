@@ -23,6 +23,7 @@ from apps.contacts.models import Contact
 from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
+from apps.imports.models import ImportBatch
 from apps.messaging.models import Template
 from tests.conftest import enrol
 
@@ -196,6 +197,11 @@ ROWS = {
         view=MANAGERS, add=ADMINS, delete=NOBODY,
     ),
     "admin:consent_suppression_lift": ("/admin/consent/suppression/{suppression}/lift/", ADMINS),
+    # imports: whoever may import
+    **admin_model(
+        "imports/importbatch", "imports_importbatch", "{batch}",
+        view=MANAGERS, add=MANAGERS, delete=NOBODY,
+    ),
 }  # fmt: skip
 
 
@@ -239,6 +245,7 @@ def things(clean_queue, make_user):
     contact.tags.add("vip")
     wording = ConsentText.objects.create(key="sms_quote", body="Text me")
     return {
+        "batch": ImportBatch.objects.create(file_name="calls.csv", status="failed").pk,
         "wording": wording.pk,
         "event": ConsentEvent.objects.create(
             channel="sms",

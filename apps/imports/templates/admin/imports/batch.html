@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block extrahead %}
+  {{ block.super }}
+  {% if working %}<meta http-equiv="refresh" content="2">{% endif %}
+{% endblock %}
+
+{% block content %}
+  <p class="mb-4"><strong>{{ batch.file_name }}</strong>: {{ batch.get_status_display }}.</p>
+  {% if batch.error %}<p class="mb-4 text-red-600">{{ batch.error }}</p>{% endif %}
+  {% if problem %}<p class="mb-4 text-red-600">{{ problem }}</p>{% endif %}
+  {% if working %}<p>Reading the file. This page refreshes by itself.</p>{% endif %}
+  {% if headings %}
+    <p class="mb-4">
+      {{ batch.counts.rows }} rows below the headings in row {{ batch.mapping_used.header_row }}:
+      {{ headings|join:", " }}.
+    </p>
+  {% endif %}
+{% endblock %}
