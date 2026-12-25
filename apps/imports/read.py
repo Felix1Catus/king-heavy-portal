@@ -6,6 +6,8 @@ A sheet comes out as rows of text, one list per spreadsheet row, so row 1 is row
 import csv
 import hashlib
 import io
+import itertools
+import re
 import zipfile
 from datetime import date, datetime, time
 
@@ -17,10 +19,27 @@ MAX_UNZIPPED = 100 * 1024 * 1024
 MAX_ROWS = 50_000  # below the headings
 MAX_COLUMNS = 200
 HEADER_SEARCH = 20
+# calamine holds every cell from A1 to the last one used, blank or not.
+MAX_CELLS = (MAX_ROWS + HEADER_SEARCH) * MAX_COLUMNS
+_EXTENT = re.compile(rb'<(?:\w+:)?dimension ref="[A-Z]+\d+:([A-Z]+)(\d+)"')
 
 
 class Unreadable(Exception):
     """A file that cannot be imported. The message is shown to the person who uploaded it."""
+
+
+def _check_extent(start_of_sheet):
+    """Refuse, before calamine allocates it, a sheet with something far below or beside its data."""
+    if found := _EXTENT.search(start_of_sheet):
+        column = 0
+        for letter in found[1]:
+            column = column * 26 + letter - ord("A") + 1
+        if column * int(found[2]) > MAX_CELLS:
+            last = (found[1] + found[2]).decode()
+            raise Unreadable(
+                f"A sheet stretches to cell {last}. Delete the empty rows and columns far below "
+                "or beside the data, then save it again."
+            )
 
 
 def check_size(data):
@@ -36,10 +55,14 @@ def check_size(data):
                 # Count what it really unpacks to: the size a file declares can be a lie.
                 member.file_size, member.CRC = MAX_UNZIPPED + 1, None
                 with archive.open(member) as stream:
-                    while chunk := stream.read(1024 * 1024):
+                    chunk = stream.read(1024 * 1024)
+                    if member.filename.startswith("xl/worksheets/"):
+                        _check_extent(chunk)
+                    while chunk:
                         total += len(chunk)
                         if total > MAX_UNZIPPED:
                             raise Unreadable("The file unpacks to more than 100 MB.")
+                        chunk = stream.read(1024 * 1024)
     except Unreadable:
         raise
     except Exception as error:  # zipfile raises many kinds for a damaged or locked file
@@ -70,6 +93,29 @@ def _cell(value):
     return str(value).replace("\0", "").strip()  # PostgreSQL stores no NUL
 
 
+def _delimiter(text):
+    """The one of , ; tab and bar under which most rows are as wide as the heading row.
+
+    csv.Sniffer takes the comma of a title line such as "From 1 May, to 2 May" for the separator of
+    a semicolon or tab file, and every row comes out wrong.
+    """
+    best, score = ",", (0, 0, 0)
+    for delimiter in ",;\t|":
+        try:
+            reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+            rows = list(itertools.islice(reader, 200))
+        except csv.Error:
+            continue
+        if not rows:
+            break
+        header = guess_header(rows)
+        width = len(rows[header])
+        alike = sum(len(row) == width for row in rows[header + 1 :])
+        if width > 1 and (alike, -header, width) > score:
+            best, score = delimiter, (alike, -header, width)
+    return best
+
+
 def _csv_rows(data):
     for encoding in ("utf-8-sig", "cp1252"):
         try:
@@ -82,11 +128,7 @@ def _csv_rows(data):
     if "\0" in text:  # also UTF-16, which cp1252 would "read"
         raise Unreadable("The file is not a UTF-8 or Windows text file.")
     try:
-        delimiter = csv.Sniffer().sniff(text[:16384], delimiters=",;\t|").delimiter
-    except csv.Error:
-        delimiter = ","
-    try:
-        rows = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+        rows = csv.reader(io.StringIO(text, newline=""), delimiter=_delimiter(text))
         return [[cell.strip() for cell in row] for row in rows]
     except csv.Error as error:
         raise Unreadable("The file could not be read as CSV.") from error

@@ -1,5 +1,6 @@
 """A18 to A21: the Towbook CSV and Excel import (backend.md section 6). Made-up data only."""
 
+import csv
 import io
 import struct
 import zipfile
@@ -106,9 +107,24 @@ def test_the_cp1252_fixture_is_not_utf8():
 
 @pytest.mark.parametrize("delimiter", [",", ";", "\t", "|"])
 def test_csv_delimiters_are_found(delimiter):
-    rows = [["Name", "Phone", "Email"], *[[f"Ann {n}", "9045550100", "a@example.com"]
-                                          for n in range(5)]]  # fmt: skip
-    assert read.read(csv_bytes(rows, delimiter), "a.csv") == rows
+    """Also with commas in a title line and in names, which csv.Sniffer took for the separator."""
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=delimiter)
+    titles = [["King Heavy, Jacksonville, FL"], ["From 1 May, to 2 May"], []]
+    people = [["Name", "Phone", "Email", "Notes"]]
+    people += [[f"Lee, Ann {n}", "9045550100", "a@example.com", "a; b; c; d; e"] for n in range(5)]
+    writer.writerows(titles + people)
+    rows = read.read(buffer.getvalue().encode(), "a.csv")
+    assert rows[3:] == people
+    assert read.guess_header(rows) == 3
+
+
+def test_a_csv_of_one_or_two_columns():
+    assert read.read(b"Phone\r\n9045550100\r\n", "a.csv") == [["Phone"], ["9045550100"]]
+    assert read.read(b"Name;Phone\r\nLee, Ann;9045550100\r\n", "a.csv")[1] == [
+        "Lee, Ann",
+        "9045550100",
+    ]
 
 
 def test_a_utf8_file_with_a_byte_order_mark():
@@ -169,6 +185,19 @@ def test_an_xlsx_that_unpacks_past_100_mb_is_refused(client, manager, declared):
 
 def test_an_xlsx_under_the_unpacked_limit_passes_the_check():
     read.check_size(packed(5 * 1024 * 1024))
+
+
+def stretching(to):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        sheet = f'<worksheet><dimension ref="A1:{to}"/><sheetData/></worksheet>'
+        archive.writestr("xl/worksheets/sheet1.xml", sheet)
+    return out.getvalue()
+
+
+def test_a_sheet_that_stretches_far_past_its_data_is_refused(client, manager):
+    assert "stretches to cell T1048576" in refused(client, "stray.xlsx", stretching("T1048576"))
+    read.check_size(stretching("GR50001"))  # headings and 50,000 rows of 200 columns
 
 
 def calls(number):

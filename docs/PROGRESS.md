@@ -293,7 +293,9 @@ move them in `contacts/services.merge`. WebKit and phones.
 **Tested:** UTF-8 (with a byte order mark) and Windows-1252; comma, semicolon, tab and bar files; a
 phone typed into Excel as a number and a date come out as text; the header row is guessed below title
 rows; blank and repeated headings get names; unreadable, empty and UTF-16 files say why; a repeated
-file is warned about; Staff are refused; a file that keeps stopping the worker is given up.
+file is warned about; Staff are refused; a file that keeps stopping the worker is given up. A workbook that declares a
+stray cell far below its data is refused before it is parsed (D-080); the separator of a CSV file is found
+also when titles and names hold commas (D-049).
 **Not tested:** a real Towbook export (errand X4): the fixtures are made up by
 `make_fixtures.py`. An `.xls` or `.xlsx` saved by Excel itself (they are written by xlwt and openpyxl).
 The shared upload folder between containers (the compose smoke test covers it, and images do not build
