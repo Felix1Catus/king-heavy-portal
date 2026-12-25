@@ -15,7 +15,8 @@ The commit of a task is the one whose subject starts with its id.
 | prod refuses to start without `PROVIDER_SMS` and `PROVIDER_EMAIL` | `test_prod_refuses_to_start_without_a_provider`, `test_a_provider_is_only_fake_or_live` | passed |
 
 **Tested:** the lines above; the `NAME_FILE` helper and the `DATABASE_URL` split with a separate password.
-**Not tested:** creating the private GitHub repository (there is no remote yet; commits are local).
+**Since (2026-12-25):** the private repository exists and the code is in pull request 1. The first CI run
+did not start (account billing), so nothing has run on GitHub.
 
 ### S2: app skeletons and the custom User
 | done when | proof | result |
