@@ -134,8 +134,7 @@ Lee, Bo~904-555-0100~a@example.com~a; b; c; d; e
     ("two lines, name, vehicle and state", ALL, 1, ["Vehicle", "DL"], two_lines(
         "Contract~Customer~Phone~Vehicle~DL", "~Name~~Plate~State")),
     ("two lines, type and address under usual names", ALL, 1, ["Driver"], two_lines(
-        "Customer~Phone~E-mail~Driver~Contact~Renter",
-        "Type~No.~Address~License~Phone Number~E-mail")),
+        "Contract~Customer~Phone~Driver~E-mail", "~Type~No.~License~Address")),
     ("card in the data", COMMA, 2, [], lines("""
 Card payments
 Name~Phone~Reason~Notes
@@ -491,4 +490,5 @@ def test_the_row_under_the_headings_is_the_second_line_only_without_digits_and_v
     assert mapping.locked_columns([headings, ["Walk-in", "", "Card", ""]], 0) == [0, 0, 0, 0]
     assert mapping.locked_columns([headings, ["", "", "Card 2", ""]], 0) == [0, 0, 0, 0]
     assert mapping.locked_columns([headings, ["Name", "No.", "License", ""]], 0) == [0, 0, 1, 0]
+    assert mapping.locked_columns([headings, ["E-mail", "", "License", ""]], 0) == [0, 0, 1, 0]
     assert mapping.locked_columns([headings, ["", "Cell", "Card", ""]], 0) == [0, 0, 0, 0]
