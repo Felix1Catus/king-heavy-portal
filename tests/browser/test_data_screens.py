@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 
 from apps.accounts.models import User
 from apps.catalog.models import Attachment, Equipment, ZipCode
+from apps.messaging.models import Template
 from tests.conftest import enrol
 
 pytestmark = pytest.mark.browser
@@ -53,5 +54,22 @@ def test_the_catalog_screens_work(page, owner_page, errors):
 
     open_page("catalog/zipcode/")
     expect(page.get_by_role("link", name="GeoNames")).to_be_visible()
+    clean()
+    assert errors == []
+
+
+def test_the_template_screen_works(page, owner_page, errors):
+    open_page, clean = owner_page
+    open_page("messaging/template/add/")
+    page.fill("input[name=name]", "Offer")
+    page.locator("select[name=channel]").select_option("sms")
+    page.locator("select[name=category]").select_option("marketing")
+    page.fill("textarea[name=body]", "Hi {first_name|there}")
+    page.locator('[name="_save"]').click()
+    expect(page.get_by_text("was added successfully")).to_be_visible()
+    clean()
+    assert Template.objects.get(name="Offer").body == "Hi {first_name|there}"
+    page.locator("#result_list").get_by_role("link", name="Offer").click()
+    expect(page.get_by_text("1 segment(s), GSM-7")).to_be_visible()
     clean()
     assert errors == []

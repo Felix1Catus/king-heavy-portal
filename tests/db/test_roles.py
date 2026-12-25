@@ -20,6 +20,7 @@ from procrastinate.contrib.django.models import ProcrastinateJob
 from apps.catalog.models import DeliveryZone, Equipment, Price, ZipCode
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
+from apps.messaging.models import Template
 from tests.conftest import enrol
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
@@ -30,6 +31,7 @@ EVERYONE = ("200", "200", "200", "200", "200")
 VISITORS = ("200", "302", "302", "302", "302")  # signed-in users are sent on
 SIGNED_IN = ("login", "200", "200", "200", "200")
 ADMINS = ("login", "403", "403", "200", "200")
+MANAGERS = ("login", "403", "200", "200", "200")
 OWNER = ("login", "403", "403", "403", "200")
 NOBODY = ("login", "403", "403", "403", "403")
 AGAIN = ("login", "again", "again", "again", "again")
@@ -151,6 +153,11 @@ ROWS = {
     **admin_model(
         "catalog/zipcode", "catalog_zipcode", "{zip}", view=ADMINS, add=OWNER, delete=OWNER
     ),
+    # templates
+    **admin_model(
+        "messaging/template", "messaging_template", "{template}",
+        view=MANAGERS, add=MANAGERS, delete=MANAGERS,
+    ),
 }  # fmt: skip
 
 
@@ -196,6 +203,9 @@ def things(clean_queue, make_user):
         "price": Price.objects.create(equipment=machine, unit="day", amount=1).pk,
         "zone": DeliveryZone.objects.create(name="Near").pk,
         "zip": ZipCode.objects.create(zip="32205", state="FL", city="Jacksonville").pk,
+        "template": Template.objects.create(
+            name="Offer", channel="sms", category="marketing", body="Hi"
+        ).pk,
         "user": target.pk,
         "user_type": ContentType.objects.get_for_model(target).pk,
         "group": Group.objects.get(name="Staff").pk,

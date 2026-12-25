@@ -215,3 +215,18 @@ policy.
 **Not tested:** the real GeoNames file (geonames.org is blocked on the build machine), so its column
 layout is from its documentation; WebKit. The seeded unit counts and kinds are for the owner to check
 (task E4).
+
+### A14: message templates, merge renderer, segment counter
+| done when | proof | result |
+|---|---|---|
+| unknown field rejected | `tests/unit/test_merge_and_segments.py::test_an_unknown_field_or_stray_bracket_is_rejected`, `tests/db/test_templates.py::test_an_unknown_field_is_rejected_on_the_screen` | passed |
+| 160/153 and 70/67 boundaries | `test_gsm7_segments`, `test_ucs2_segments` | passed |
+| only Admin edits system and visitor templates | `test_a_manager_cannot_change_a_system_template` (all seven), `test_a_manager_cannot_touch_or_make_a_visitor_template`, `test_an_admin_changes_system_and_visitor_templates` | passed |
+
+**Tested:** typed-in values are not read as fields again; a subject stays on one line; no bulk delete;
+a system template cannot be deleted on screen or moved to another channel or category; the screens in
+Chromium under the admin policy.
+**Not tested:** nothing is sent yet (tasks A8, B11), so no seeded text has been through a phone or a
+mail program. The segment count does not allow for Twilio's smart encoding, which turns curly quotes
+into plain ones, so it can only count high. `email_confirm` has no confirmation link yet (task D1).
+All seeded wording is a draft until the lawyer approves it (X5). WebKit.

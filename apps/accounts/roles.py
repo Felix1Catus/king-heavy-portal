@@ -10,12 +10,19 @@ from django.db.models import Q
 ADMIN, MANAGER, STAFF = "Admin", "Manager", "Staff"
 ROLE_NAMES = (ADMIN, MANAGER, STAFF)
 
-_MANAGER = ["accounts.run_import", "accounts.send_campaign", "accounts.publish_flow"]
-
 
 def _model(label, *actions):
     app_label, model = label.split(".")
     return [f"{app_label}.{action}_{model}" for action in actions]
+
+
+_MANAGER = [
+    "accounts.run_import",
+    "accounts.send_campaign",
+    "accounts.publish_flow",
+    # Their own marketing templates; the admin keeps the system and visitor ones for Admins.
+    *_model("messaging.template", "view", "add", "change", "delete"),
+]
 
 
 # Machines and attachments are switched off rather than deleted: flows and leads name them.
