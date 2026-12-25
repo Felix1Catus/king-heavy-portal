@@ -181,7 +181,7 @@ def test_the_consent_screens_work(page, owner_page, errors):
 
     # Do not contact asks first, then shows on the contact with its history.
     open_page(f"contacts/contact/{ann.pk}/change/")
-    page.get_by_role("link", name="Do not contact").click()
+    page.get_by_role("link", name="Do not contact", exact=True).click()
     expect(page.get_by_text("opted out of everything")).to_be_visible()
     clean()
     assert not Suppression.objects.exists()
@@ -193,7 +193,7 @@ def test_the_consent_screens_work(page, owner_page, errors):
     page.get_by_role("link", name="Lift Do not contact").click()
     page.fill("input[name=note]", "Marked by mistake")
     page.get_by_role("button", name="Lift Do not contact").click()
-    expect(page.get_by_role("link", name="Do not contact")).to_be_visible()
+    expect(page.get_by_role("link", name="Do not contact", exact=True)).to_be_visible()
     clean()
     assert not Suppression.objects.active().exists()
 

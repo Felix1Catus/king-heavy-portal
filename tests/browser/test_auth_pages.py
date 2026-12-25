@@ -96,7 +96,11 @@ def test_setting_up_the_app_can_be_skipped(page, live_server, errors, screen):
     assert page.evaluate("window.violations") == []
 
     # It is still on offer, from the account menu at the foot of the sidebar.
-    page.locator(".material-symbols-outlined:visible", has_text="left_panel_open").click()
+    # The icons are a web font: until it is in, each is a long word and the header can still move.
+    page.evaluate("document.fonts.ready.then(() => true)")
+    toggle = page.locator(".material-symbols-outlined:visible", has_text="left_panel_open")
+    toggle.click()
+    expect(page.get_by_role("button", name="Menu")).to_contain_text("left_panel_close")
     page.locator("#nav-sidebar").get_by_text("owner@example.com").first.click()
     page.get_by_role("link", name="Two-factor authentication").click()
     expect(page).to_have_url(f"{live_server.url}/accounts/2fa/")
