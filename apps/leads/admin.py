@@ -1,6 +1,7 @@
 """The Leads tab. Everyone works leads; Managers and Admins export them; Admins delete them."""
 
 import functools
+from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from django.contrib import admin, messages
@@ -10,6 +11,7 @@ from django.db import transaction
 from django.db.models import Case, Q, Value, When
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
+from django.template.response import TemplateResponse
 from django.urls import path, reverse
 from django.utils import timezone
 from django.utils.html import format_html, format_html_join
@@ -29,7 +31,8 @@ from .export import LeadResource
 from .forms import LeadForm
 from .history import boxes_for, opt_outs_for
 from .matching import match_contact, near_matches
-from .models import Alert, Lead, LeadNote
+from .models import Alert, Lead, LeadNote, Spend
+from .money import PERIODS, report
 from .tasks import defer_alert
 
 # What the buttons on a lead's page and row may set.
@@ -37,7 +40,9 @@ MARKS = (
     Lead.Status.CONTACTED,
     Lead.Status.NO_CONNECT,
     Lead.Status.QUOTED,
-    Lead.Status.WON,
+    Lead.Status.PENDING,
+    Lead.Status.INQUIRING,
+    Lead.Status.CONVERTED,
     Lead.Status.LOST,
 )
 
@@ -75,6 +80,20 @@ def _links(lead):
     if lead.email:
         links.append(("mailto:" + lead.email, "Email " + lead.email))
     return links
+
+
+def _amount(typed):
+    """The dollars typed beside "Mark converted": None for nothing, ValueError for nonsense."""
+    typed = typed.strip().replace("$", "").replace(",", "")
+    if not typed:
+        return None
+    try:
+        amount = Decimal(typed).quantize(Decimal("0.01"))
+    except InvalidOperation as error:
+        raise ValueError(typed) from error
+    if not (amount.is_finite() and 0 <= amount < 10**8):
+        raise ValueError(typed)
+    return amount
 
 
 class ContactedFilter(admin.SimpleListFilter):
@@ -215,6 +234,7 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
     def get_fieldsets(self, request, obj=None):
         who = ["name", "phone", "email", "source"]
         work = ["status", "loss_reason", "assigned_to", "follow_up_at", "contract_number"]
+        work.append("rental_amount")
         job = [
             "equipment",
             "attachments",
@@ -233,6 +253,17 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
 
     def get_readonly_fields(self, request, obj=None):
         return ["source"] if obj else []  # where a lead came from does not change
+
+    def _taken(self, lead, user):
+        """Whoever converts a lead is on record, and picks it up if nobody had."""
+        fields = []
+        if lead.status == Lead.Status.CONVERTED and lead.converted_at is None:
+            lead.converted_by = user
+            fields.append("converted_by")
+            if lead.assigned_to_id is None:
+                lead.assigned_to = user
+                fields.append("assigned_to")
+        return fields
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change=change, **kwargs)
@@ -255,6 +286,7 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
     def save_model(self, request, obj, form, change):
         if not change:
             obj.contact_id = match_contact(obj.phone, obj.email)
+            self._taken(obj, request.user)
             obj.save()
             # The team hears of a lead added by hand as of any other.
             defer_alert(obj.pk)
@@ -264,6 +296,8 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
         if {"phone", "email"} & set(edited):
             obj.contact_id = match_contact(obj.phone, obj.email)
             edited.append("contact")
+        if "status" in edited:
+            edited += self._taken(obj, request.user)
         if edited:
             obj.save(update_fields=edited)
 
@@ -294,12 +328,24 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
         if status == Lead.Status.CONTACTED and lead.status not in Lead.OPEN:
             self.message_user(request, f"{lead} is already {lead.get_status_display().lower()}.")
             return redirect(back)
+        fields = ["status", "loss_reason", "follow_up_at"]
+        if status == Lead.Status.CONVERTED:
+            try:
+                amount = _amount(request.POST.get("rental_amount", ""))
+            except ValueError:
+                text = "Enter the rental amount as dollars, such as 450. Nothing was changed."
+                self.message_user(request, text, messages.ERROR)
+                return redirect(back)
+            if amount is not None:
+                lead.rental_amount = amount
+                fields.append("rental_amount")
         lead.status = status
+        fields += self._taken(lead, request.user)
         if lead.follow_up_at and lead.follow_up_at <= timezone.now():
             lead.follow_up_at = None  # followed up
         reason = request.POST.get("loss_reason", "").strip()
         lead.loss_reason = reason[:200] if status == Lead.Status.LOST else ""
-        lead.save(update_fields=["status", "loss_reason", "follow_up_at"])
+        lead.save(update_fields=fields)
         self.message_user(request, f"{lead}: {lead.get_status_display()}.", messages.SUCCESS)
         return redirect(back)
 
@@ -419,6 +465,37 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
     @display(description="Received", ordering="created_at")
     def received(self, lead):
         return timezone.localtime(lead.created_at).strftime("%b %-d, %-I:%M %p")
+
+
+@admin.register(Spend)
+class SpendAdmin(ModelAdmin):
+    """What was paid for leads, and the money page that sets it against rentals."""
+
+    list_display = ("spent_on", "channel", "amount", "note")
+    list_filter = ("channel",)
+    list_before_template = "admin/leads/spend/dashboard_link.html"
+
+    def get_urls(self):
+        money = self.admin_site.admin_view(self.money_view)
+        return [path("money/", money, name="leads_spend_money"), *super().get_urls()]
+
+    def money_view(self, request):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        period = request.GET.get("days")
+        period = period if period in PERIODS else "30"
+        rows, total = report(period)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Money",
+            "opts": self.model._meta,
+            "period": period,
+            "periods": PERIODS.items(),
+            "rows": rows,
+            "total": total,
+            "may_add": self.has_add_permission(request),
+        }
+        return TemplateResponse(request, "admin/leads/spend/money.html", context)
 
 
 @admin.register(Alert)

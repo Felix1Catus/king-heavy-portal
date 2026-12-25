@@ -306,7 +306,7 @@ def test_the_first_contact_time_is_kept():
     lead.save(update_fields=["status"])
     first = Lead.objects.get().first_contacted_at
     assert first
-    lead.status = Lead.Status.WON
+    lead.status = Lead.Status.CONVERTED
     lead.save()
     assert Lead.objects.get().first_contacted_at == first
 

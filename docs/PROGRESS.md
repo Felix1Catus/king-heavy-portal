@@ -683,3 +683,15 @@ Firefox and WebKit; a screen reader; the compose stack and the Caddy changes; th
 - Not built from the reviews: sending a failed alert again; name and need after "Something else"
   (`OPEN.md` 11); phone earlier in the flow (`OPEN.md` 10); staff alerts past the test list
   (`OPEN.md` 9).
+
+## Lead outcomes and the Money page
+
+Statuses now include Pending, Inquiring only and Converted (was Won). Converting records who, when
+and an optional rental amount. Spend is typed under Web chat, Spend; the Money page sets it against
+the rentals of the leads received in the same period. A ZIP is "outside our list" only once a ZIP
+list is loaded.
+
+**Tested:** `tests/db/test_money.py`, the role matrix, the Leads tab and home page tests, and the
+Leads browser test at 1440 and 390 wide in Chromium.
+
+**Not tested:** real phones and WebKit outside CI.

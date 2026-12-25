@@ -24,7 +24,7 @@ from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
 from apps.imports.models import ImportBatch
-from apps.leads.models import Alert, Lead
+from apps.leads.models import Alert, Lead, Spend
 from apps.messaging.models import Template
 from tests.conftest import enrol
 
@@ -228,6 +228,10 @@ ROWS = {
     **admin_model(
         "leads/lead", "leads_lead", "{lead}", view=SIGNED_IN, add=SIGNED_IN, delete=ADMINS
     ),
+    **admin_model(
+        "leads/spend", "leads_spend", "{spend}", view=MANAGERS, add=MANAGERS, delete=MANAGERS
+    ),
+    "admin:leads_spend_money": ("/admin/leads/spend/money/", MANAGERS),
     "admin:leads_lead_export": ("/admin/leads/lead/export/", MANAGERS),
     "admin:leads_lead_mark": (  # a POST only
         "/admin/leads/lead/{lead}/mark/", ("login", "405", "405", "405", "405"),
@@ -291,6 +295,7 @@ def things(clean_queue, make_user):
         "tag": contact.tags.get().pk,
         "lead": Lead.objects.create(phone="+19045550100").pk,
         "alert": Alert.objects.create(kind="test", channel="email", dedupe_key="k").pk,
+        "spend": Spend.objects.create(channel="other", amount=1).pk,
         "equipment": machine.pk,
         "attachment": machine.attachments.first().pk,
         "price": Price.objects.create(equipment=machine, unit="day", amount=1).pk,

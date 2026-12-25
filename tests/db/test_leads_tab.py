@@ -103,12 +103,12 @@ def test_mark_contacted_won_and_lost(client, sign_in):
     mark(client, row, "lost", loss_reason="Too far")
     row.refresh_from_db()
     assert (row.status, row.loss_reason) == ("lost", "Too far")
-    assert mark(client, row, "won", next="https://evil.example/")["Location"] == change(row)
+    assert mark(client, row, "converted", next="https://evil.example/")["Location"] == change(row)
     row.refresh_from_db()
-    assert (row.status, row.loss_reason) == ("won", "")
+    assert (row.status, row.loss_reason) == ("converted", "")
     mark(client, row, "contacted")  # a page left open
     row.refresh_from_db()
-    assert row.status == "won"
+    assert row.status == "converted"
 
 
 def test_could_not_reach_still_waits(client, sign_in):

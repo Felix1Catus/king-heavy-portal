@@ -149,7 +149,9 @@ def _create(data, lead_id):
     zip_code = columns.get("POSTAL_CODE", "")[:5]
     if len(zip_code) == 5 and zip_code.isdigit():
         lead.zip = zip_code
-        lead.zip_unknown = not ZipCode.objects.filter(zip=zip_code).exists()
+        # Nothing is "outside our list" before a list is loaded.
+        known = ZipCode.objects.all()
+        lead.zip_unknown = known.exists() and not known.filter(zip=zip_code).exists()
     elif zip_code:
         extra.append(f"ZIP as typed: {columns['POSTAL_CODE']}")
     lead.job_notes = "\n".join(extra)[:4000]

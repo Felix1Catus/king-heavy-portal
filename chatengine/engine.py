@@ -330,7 +330,7 @@ class _Turn:
 
     def state(self):
         self.flags.discard("zip_unknown")
-        if "zip" in self.answers and self.answers["zip"] not in self.cat.zips:
+        if self.cat.zips and "zip" in self.answers and self.answers["zip"] not in self.cat.zips:
             self.flags.add("zip_unknown")
         return State(
             step=self.step,

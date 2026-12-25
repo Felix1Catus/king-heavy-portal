@@ -67,6 +67,9 @@ _LEADS = [
     *_model("leads.alert", "view"),  # how each alert to the team went
 ]
 
+# What leads cost and bring in is for Managers and Admins.
+_MONEY = [*_model("leads.spend", "view", "add", "change", "delete")]
+
 PERMISSIONS = {
     ADMIN: [
         *_MANAGER,
@@ -86,8 +89,9 @@ PERMISSIONS = {
         *_CONSENT_KEPT,
         *_LEADS,
         *_model("leads.lead", "delete"),
+        *_MONEY,
     ],
-    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS],
+    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS, *_MONEY],
     STAFF: [*_CONTACTS_SEEN, *_LEADS],
 }
 

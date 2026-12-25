@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -30,11 +31,19 @@ class Lead(models.Model):
         CONTACTED = "contacted", "Contacted"
         NO_CONNECT = "no_connect", "Could not reach"
         QUOTED = "quoted", "Quoted"
-        WON = "won", "Won"
+        PENDING = "pending", "Pending"
+        INQUIRING = "inquiring", "Inquiring only"
+        CONVERTED = "converted", "Converted"
         LOST = "lost", "Lost"
 
     # A lead moved to one of these has been spoken to.
-    REACHED = (Status.CONTACTED, Status.QUOTED, Status.WON)
+    REACHED = (
+        Status.CONTACTED,
+        Status.QUOTED,
+        Status.PENDING,
+        Status.INQUIRING,
+        Status.CONVERTED,
+    )
     # Still waiting for us, unless somebody reached them before the status was put back.
     OPEN = (Status.NEW, Status.NO_CONNECT)
 
@@ -98,6 +107,23 @@ class Lead(models.Model):
     )
     follow_up_at = models.DateTimeField("follow up", null=True, blank=True)
     contract_number = models.CharField(max_length=50, blank=True)
+    rental_amount = models.DecimalField(
+        "rental amount ($)",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+    )
+    converted_at = models.DateTimeField("converted", null=True, blank=True, editable=False)
+    converted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
     created_at = models.DateTimeField("received", auto_now_add=True)
     completed_at = models.DateTimeField("completed", null=True, blank=True, editable=False)
     first_contacted_at = models.DateTimeField(
@@ -138,10 +164,21 @@ class Lead(models.Model):
 
     def save(self, *args, **kwargs):
         # Kept by the model so that every screen that changes the status records it.
+        changed = set()
         if self.status in self.REACHED and self.first_contacted_at is None:
             self.first_contacted_at = timezone.now()
-            if (fields := kwargs.get("update_fields")) is not None:
-                kwargs["update_fields"] = {*fields, "first_contacted_at"}
+            changed.add("first_contacted_at")
+        fields = kwargs.get("update_fields")
+        if fields is None or "status" in fields:
+            if self.status != self.Status.CONVERTED:
+                # Set back after a mistake: it no longer counts as a rental.
+                self.converted_at = self.converted_by = None
+                changed |= {"converted_at", "converted_by"}
+            elif self.converted_at is None:
+                self.converted_at = timezone.now()
+                changed |= {"converted_at", "converted_by"}
+        if fields is not None:
+            kwargs["update_fields"] = {*fields, *changed}
         super().save(*args, **kwargs)
 
     @classmethod
@@ -195,6 +232,33 @@ class LeadNote(models.Model):
 
     def __str__(self):
         return self.body[:50]
+
+
+class Spend(models.Model):
+    """Money paid to bring leads in, typed by hand, so that it can be set against rentals."""
+
+    class Channel(models.TextChoices):
+        GOOGLE_ADS = "google_ads", "Google Ads"
+        FACEBOOK = "facebook", "Facebook and Messenger"
+        WEBSITE = "website", "Website"
+        PHONE = "phone", "Phone"
+        CAMPAIGNS = "campaigns", "SMS and email campaigns"
+        OTHER = "other", "Other"
+
+    channel = models.CharField(max_length=12, choices=Channel)
+    amount = models.DecimalField(
+        "amount ($)", max_digits=10, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    spent_on = models.DateField("date paid", default=timezone.localdate)
+    note = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "spend"
+        verbose_name_plural = "spend"
+        ordering = ["-spent_on", "-pk"]
+
+    def __str__(self):
+        return f"${self.amount} on {self.get_channel_display()}, {self.spent_on}"
 
 
 class Alert(models.Model):

@@ -21,6 +21,7 @@ CAMPAIGNS = [
 ]
 RECORDS = ["Tags", "Consent history", "Consent wording"]
 LEADS = ["Leads", "Team alerts"]
+MONEY = ["Leads", "Money", "Spend", "Team alerts"]
 CATALOG = ["Machines", "Attachments", "Prices", "Delivery zones", "ZIP codes"]
 ADMIN_SETTINGS = ["Company settings", "People", "Roles", "Test addresses", "Provider keys"]
 ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
@@ -28,13 +29,13 @@ ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 BOTH = {"SMS & email campaigns": CAMPAIGNS, "Consent & records": RECORDS}
 SIDEBAR = {
     "owner": {
-        "Web chat": [*LEADS, *CATALOG],
+        "Web chat": [*MONEY, *CATALOG],
         **BOTH,
         "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
-        "Web chat": [*LEADS, *CATALOG],
+        "Web chat": [*MONEY, *CATALOG],
         **BOTH,
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
@@ -45,16 +46,20 @@ SIDEBAR = {
 # The home page's links: (web chat, campaigns, setup)
 HOME_LINKS = {
     "owner": (
-        ["Leads", "Website chat", "Machines", "Prices", "Delivery zones"],
+        ["Leads", "Money", "Website chat", "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
     ),
     "Admin": (
-        ["Leads", "Website chat", "Machines", "Prices", "Delivery zones"],
+        ["Leads", "Money", "Website chat", "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         ADMIN_SETTINGS,
     ),
-    "Manager": (["Leads", "Website chat"], ["Contacts", "Groups", "Message templates"], []),
+    "Manager": (
+        ["Leads", "Money", "Website chat"],
+        ["Contacts", "Groups", "Message templates"],
+        [],
+    ),
     "Staff": (["Leads", "Website chat"], ["Contacts", "Groups"], []),
 }
 

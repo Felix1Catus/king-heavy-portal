@@ -262,7 +262,7 @@ def _save_lead(session, cat, effect):
     if not (lead.phone or lead.email):
         return
     if "zip" in answers:
-        lead.zip_unknown = answers["zip"] not in cat.zips
+        lead.zip_unknown = bool(cat.zips) and answers["zip"] not in cat.zips
     for key, field in (("start_at", "start_at"), ("return_at", "end_at")):
         if key in answers:
             setattr(lead, field, datetime.fromisoformat(answers[key]))

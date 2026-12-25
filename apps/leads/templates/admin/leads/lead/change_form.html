@@ -21,10 +21,16 @@
           {# The first button is the one Enter in the reason box presses. #}
           <input type="text" name="loss_reason" maxlength="200" placeholder="Why lost (optional)" aria-label="Why lost"
                  class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
+          <input type="text" inputmode="decimal" name="rental_amount" maxlength="14" placeholder="Rental $ (if converted)" aria-label="Rental amount in dollars"
+                 class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
           {% for value, label in marks reversed %}
             <button type="submit" name="status" value="{{ value }}" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark {{ label|lower }}</button>
           {% endfor %}
         </form>
+      {% endif %}
+
+      {% if lead.converted_at %}
+        <p class="font-semibold">Converted {{ lead.converted_at|date:"N j, Y, P" }}{% if lead.converted_by %} by {{ lead.converted_by }}{% endif %}{% if lead.rental_amount is not None %}, ${{ lead.rental_amount }}{% else %}, no rental amount yet{% endif %}.</p>
       {% endif %}
 
       <p class="font-semibold">

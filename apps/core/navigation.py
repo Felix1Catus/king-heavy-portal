@@ -53,9 +53,23 @@ def _test_mode(request):
     }
 
 
+def _money(request):
+    """Spend against money back, for whoever may see what was spent."""
+    if not _can(request, "leads.Spend"):
+        return None
+    return {
+        "title": "Money",
+        "icon": "monitoring",
+        "link": reverse("admin:leads_spend_money"),
+        "hint": "Spend, rentals and which leads converted",
+    }
+
+
 def _web_chat(request):
     return [
         _screen(request, "Leads", "person_add", "leads.Lead"),
+        _money(request),
+        _screen(request, "Spend", "payments", "leads.Spend"),
         _screen(request, "Team alerts", "notifications", "leads.Alert"),
         _screen(request, "Machines", "front_loader", "catalog.Equipment"),
         _screen(request, "Attachments", "construction", "catalog.Attachment"),
@@ -254,6 +268,7 @@ def home(request):
     leads = f"{waiting} not contacted yet" if waiting else "Everyone has been contacted"
     web_chat = [
         _screen(request, "Leads", "person_add", "leads.Lead", leads),
+        _money(request),
         _website_chat(request),
         _screen(
             request, "Machines", "front_loader", "catalog.Equipment", "What the chat will offer"

@@ -9,7 +9,7 @@ from apps.contacts.export import safe_cell
 from .history import boxes_for
 from .models import Lead
 
-_TIMES = ("created_at", "first_contacted_at", "follow_up_at", "start_at", "end_at")
+_TIMES = ("converted_at", "created_at", "first_contacted_at", "follow_up_at", "start_at", "end_at")
 _CHOICES = ("source", "status", "fulfilment")
 
 
@@ -22,6 +22,7 @@ class LeadResource(resources.ModelResource):
     attachments = fields.Field(column_name="attachments")
     assigned_to = fields.Field(column_name="assigned_to")
     notes = fields.Field(column_name="notes")
+    converted_by = fields.Field(column_name="converted_by")
 
     class Meta:
         model = Lead
@@ -34,6 +35,9 @@ class LeadResource(resources.ModelResource):
             "source",
             "status",
             "loss_reason",
+            "rental_amount",
+            "converted_at",
+            "converted_by",
             "first_contacted_at",
             "wants_person",
             "complete",
@@ -88,6 +92,9 @@ class LeadResource(resources.ModelResource):
 
     def dehydrate_assigned_to(self, lead):
         return str(lead.assigned_to) if lead.assigned_to else ""
+
+    def dehydrate_converted_by(self, lead):
+        return str(lead.converted_by) if lead.converted_by else ""
 
     def dehydrate_notes(self, lead):
         return "\n".join(f"{_when(note.ts)}: {note.body}" for note in lead.notes.all())
