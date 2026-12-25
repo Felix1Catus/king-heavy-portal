@@ -1,10 +1,11 @@
 """The list of imports. Adding one is the upload page; opening one is its next step."""
 
 from django.contrib import admin
+from django.urls import path
 from unfold.admin import ModelAdmin
 
 from .models import ImportBatch
-from .views import BatchView, UploadView
+from .views import BatchView, ConflictsView, UploadView
 
 
 @admin.register(ImportBatch)
@@ -15,6 +16,18 @@ class ImportBatchAdmin(ModelAdmin):
     list_display_links = ("file_name",)
     list_filter = ("status",)
     list_select_related = ("uploaded_by",)
+    list_before_template = "admin/imports/conflicts_link.html"
+
+    def get_urls(self):
+        conflicts = ConflictsView.as_view(model_admin=self)
+        return [
+            path(
+                "conflicts/",
+                self.admin_site.admin_view(conflicts),
+                name="imports_importbatch_conflicts",
+            ),
+            *super().get_urls(),
+        ]
 
     def _allowed(self, request):
         return request.user.has_perm("accounts.run_import")

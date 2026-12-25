@@ -7,6 +7,8 @@ import pytest
 from django.db import connections
 from playwright.sync_api import expect
 
+from apps.contacts.models import Contact
+from apps.contacts.services import add_method
 from apps.imports.models import ImportBatch
 from tests.conftest import empty_queue, run_due_jobs
 
@@ -52,6 +54,8 @@ def upload(page, open_page, work, name):
 
 def test_the_import_screens_work(work, page, owner_page, errors):
     open_page, clean = owner_page
+    bob = Contact.objects.create(first_name="Bob", last_name="Lee")  # the file says Robert
+    add_method(bob, "phone", "9045550117")
     batch = upload(page, open_page, work, "calls.xlsx")
     clean()
     expect(page.get_by_text("Never read").first).to_be_visible()
@@ -73,4 +77,20 @@ def test_the_import_screens_work(work, page, owner_page, errors):
     expect(page.get_by_text("Nobody Reachable", exact=True)).to_be_visible()
     expect(page.get_by_text("Page 1 of 1")).to_be_visible()
     clean()
+
+    page.get_by_role("button", name="Import:").click()
+    expect(page.get_by_text("A background job is working on the file")).to_be_visible()
+    clean()
+    work()
+    expect(page.get_by_text("No consent was recorded")).to_be_visible(timeout=10_000)
+    clean()
+
+    page.get_by_role("link", name="Conflicts to settle").click()
+    expect(page.get_by_text("the portal has “Bob”, the file “Robert”")).to_be_visible()
+    clean()
+    page.get_by_role("button", name="Use “Robert”").click()
+    expect(page.get_by_text("Nothing to settle.")).to_be_visible()
+    clean()
+    bob.refresh_from_db()
+    assert bob.first_name == "Robert"
     assert errors == []

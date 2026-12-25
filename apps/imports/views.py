@@ -7,16 +7,18 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import urlencode
 from django.views.generic import FormView, TemplateView
 from unfold.views import UnfoldModelAdminViewMixin
 
+from apps.contacts.models import Contact
 from apps.core import activity, jobs
 
-from . import mapping, read, services, tasks
+from . import mapping, match, read, services, tasks
 from .forms import MappingForm, SheetForm, UploadForm
-from .models import ImportBatch
+from .models import ImportBatch, ImportRow
 from .preview import FLAGS, OUTCOMES
 
 Status = ImportBatch.Status
@@ -137,6 +139,10 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         if batch.status not in services.EDITABLE or not batch.file:
             messages.error(request, BUSY)
             return here
+        if request.POST.get("action") == "commit":
+            if not services.start_commit(batch, request.user):
+                messages.error(request, BUSY)
+            return here
         if request.POST.get("action") == "reread":
             self.reread(batch)
             return here
@@ -185,3 +191,63 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             messages.error(self.request, "Choose a row from 1 to 20.")
             return
         services.change_sheet(batch, form.cleaned_data["sheet"], form.cleaned_data["header_row"])
+
+
+def _people(ids):
+    """The contacts of a "two people" conflict as they are now: a merged one by its keeper."""
+    found = Contact.objects.filter(pk__in=ids)
+    return list(Contact.objects.filter(pk__in={c.merged_into_id or c.pk for c in found}))
+
+
+class ConflictsView(UnfoldModelAdminViewMixin, TemplateView):
+    """Where an imported file and the contacts disagree, for a person to settle."""
+
+    title = "Import conflicts"
+    permission_required = "accounts.run_import"
+    template_name = "admin/imports/conflicts.html"
+
+    def chosen_batch(self):
+        batch = self.request.GET.get("batch", "")
+        return int(batch) if batch.isdigit() else None
+
+    def get_context_data(self, **kwargs):
+        rows = ImportRow.objects.filter(batch__committed_at__isnull=False).exclude(conflicts=[])
+        if batch := self.chosen_batch():
+            rows = rows.filter(batch_id=batch)
+        rows = rows.select_related("batch", "contact").order_by(
+            "-batch__ts", "-batch", "row_number"
+        )
+        page = Paginator(rows, ROWS_A_PAGE).get_page(self.request.GET.get("p"))
+        for row in page:
+            row.items = [self.shown(row, item) for item in row.conflicts]
+        return super().get_context_data(page=page, batch=self.chosen_batch(), **kwargs)
+
+    @staticmethod
+    def shown(row, item):
+        field = item["field"]
+        if field in match.NAMES:
+            return {
+                **item,
+                "label": field.replace("_", " ").capitalize(),
+                "current": getattr(row.contact, field) if row.contact else item["current"],
+            }
+        people = _people(item["ids"])
+        merge = ""
+        if len(people) == 2:
+            chosen = urlencode([("id", person.pk) for person in people])
+            merge = f"{reverse('admin:contacts_contact_merge')}?{chosen}"
+        return {**item, "people": people, "merge": merge}
+
+    def post(self, request, *args, **kwargs):
+        row, field = request.POST.get("row", ""), request.POST.get("field", "")
+        choice = request.POST.get("choice", "")
+        settled = (
+            row.isdigit()
+            and choice in ("use", "keep", "dismiss")
+            and services.resolve_conflict(int(row), field, choice, request.user)
+        )
+        if not settled:
+            messages.error(request, "That difference has already been settled.")
+        here = reverse("admin:imports_importbatch_conflicts")
+        batch = self.chosen_batch()
+        return redirect(f"{here}?batch={batch}" if batch else here)

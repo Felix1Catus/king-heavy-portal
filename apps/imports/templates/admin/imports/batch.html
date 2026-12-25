@@ -20,6 +20,24 @@
     <p class="mb-4">
       <a class="text-primary-600 underline" href="?step=map">Change the columns or the rentals</a>
     </p>
+    <form method="post" class="mb-6">
+      {% csrf_token %}
+      {% component "unfold/components/button.html" with submit=1 name="action" value="commit" %}Import: {{ batch.counts.new }} new, {{ batch.counts.update }} to update{% endcomponent %}
+    </form>
+    {% include "admin/imports/rows.html" %}
+  {% elif step == "done" %}
+    <p class="mb-4">
+      Imported {{ batch.committed_at|date:"Y-m-d H:i T" }}: {{ batch.counts.new }} new contacts,
+      {{ batch.counts.update }} updated, {{ batch.counts.held }} held,
+      {{ batch.counts.excluded }} left out. No consent was recorded: nobody here may be sent offers
+      because of this file.
+    </p>
+    <p class="mb-4">
+      <a class="text-primary-600 underline" href="{% url 'admin:imports_importbatch_conflicts' %}?batch={{ batch.pk }}">Conflicts to settle</a>
+    </p>
+    {% if not batch.file %}
+      <p class="mb-4">The file and the rows' cells were removed after 30 days.</p>
+    {% endif %}
     {% include "admin/imports/rows.html" %}
   {% endif %}
 {% endblock %}

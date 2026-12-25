@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <p class="mb-4">
+    An import never writes over a name already on a contact, and never joins two people. Settle each
+    difference here. After 30 days they are removed with the file's cells, and the contacts stay as
+    they are.
+  </p>
+  {% for row in page %}
+    <div class="border border-base-200 dark:border-base-800 rounded-default p-3 mb-3">
+      <p class="mb-2">
+        <a class="underline" href="{% url 'admin:imports_importbatch_change' row.batch_id %}">{{ row.batch.file_name }}</a>,
+        row {{ row.row_number }}{% if row.contact %}:
+          <a class="underline" href="{% url 'admin:contacts_contact_change' row.contact_id %}">{{ row.contact }}</a>{% endif %}
+      </p>
+      {% for item in row.items %}
+        <form method="post" class="flex flex-wrap items-center gap-3 mb-2">
+          {% csrf_token %}
+          <input type="hidden" name="row" value="{{ row.pk }}">
+          <input type="hidden" name="field" value="{{ item.field }}">
+          {% if item.field == "contacts" %}
+            <span>
+              Held: the phone and email belong to different people:
+              {% for person in item.people %}
+                <a class="underline" href="{% url 'admin:contacts_contact_change' person.pk %}">{{ person }}</a>{% if not forloop.last %}, {% endif %}
+              {% endfor %}
+            </span>
+            {% if item.merge %}<a class="underline" href="{{ item.merge }}">Merge them</a>{% endif %}
+            {% component "unfold/components/button.html" with submit=1 name="choice" value="dismiss" variant="default" %}Dismiss{% endcomponent %}
+          {% else %}
+            <span>{{ item.label }}: the portal has “{{ item.current }}”, the file “{{ item.imported }}”.</span>
+            {% component "unfold/components/button.html" with submit=1 name="choice" value="use" %}Use “{{ item.imported }}”{% endcomponent %}
+            {% component "unfold/components/button.html" with submit=1 name="choice" value="keep" variant="default" %}Keep “{{ item.current }}”{% endcomponent %}
+          {% endif %}
+        </form>
+      {% endfor %}
+    </div>
+  {% empty %}
+    <p>Nothing to settle.</p>
+  {% endfor %}
+  <p class="mb-4">
+    {% if page.has_previous %}<a class="underline me-4" href="?{% if batch %}batch={{ batch }}&{% endif %}p={{ page.previous_page_number }}">Previous</a>{% endif %}
+    Page {{ page.number }} of {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a class="underline ms-4" href="?{% if batch %}batch={{ batch }}&{% endif %}p={{ page.next_page_number }}">Next</a>{% endif %}
+  </p>
+{% endblock %}

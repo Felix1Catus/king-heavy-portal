@@ -327,3 +327,32 @@ preview writes no contact and no consent row; a changed mapping replaces the row
 on the page; the preview in Chromium under the admin policy.
 **Not tested:** free text and full names as a real export writes them (X4). A preview of 50,000 rows for
 speed. WebKit and phones.
+
+### A21: import commit, conflicts screen and 30-day purge
+| done when | proof | result |
+|---|---|---|
+| the same file twice adds nothing | `tests/db/test_import.py::test_the_same_file_twice_adds_nothing` | passed |
+| a newer reordered export adds only new people | `test_a_newer_reordered_export_adds_only_new_people` | passed |
+| opted-out stays out | `test_an_opted_out_person_stays_opted_out_after_a_reimport`, `test_an_address_added_to_a_do_not_contact_person_is_opted_out` | passed |
+| bad values flagged, rows with neither held | `test_bad_values_are_flagged_and_rows_with_neither_held` | passed |
+| a committed import is in the activity log | `test_an_import_writes_contacts_and_no_consent` | passed |
+| the X4 sample | none: the real Towbook export does not exist yet | **not done** |
+
+**Tested:** no consent grant from a file; matching again at write time; a run stopped part way and
+finished; Import pressed twice; import jobs share one lock; the conflicts screen (use, keep, dismiss,
+Staff refused); a merge moves the rows; the purge; upload to conflicts screen in Chromium under the
+admin policy (`tests/browser/test_import_screens.py`).
+
+**Run by hand (2026-12-25, dev settings, a real web server and a real worker, made-up data):** signed in
+with password and authenticator code; `calls.xlsx` gave 6 new and 2 updated; one name conflict settled;
+`calls_newer.csv` added only its 2 new people; `calls.xlsx` again, `calls.xls` and `calls_cp1252.csv`
+added nobody; no browser or policy errors.
+
+**Speed, 50,000 made-up rows (all new, email only) on this build machine:** read 1 to 2 s, preview 11 to
+12 s, commit 15 minutes (CSV; about 55 rows a second, 19 queries a row), worker memory about 220 MB.
+The XLSX run was stopped before its commit.
+
+**Not tested:** a real Towbook export (X4). A commit of 50,000 rows that updates contacts, or that runs
+while the worker is redeployed. The purge started by its schedule (the job was deferred by the test).
+Images, the shared upload folder between containers, WebKit and phones.
+

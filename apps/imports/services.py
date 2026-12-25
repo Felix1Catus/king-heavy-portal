@@ -1,17 +1,21 @@
-"""The work of the import screens and jobs before anything is written to contacts."""
+"""What the import screens and jobs do, apart from the preview and the commit themselves."""
 
 from dataclasses import dataclass
+from datetime import timedelta
 
 from django.db import transaction
+from django.utils import timezone
 
-from apps.core import jobs
+from apps.contacts.services import locked
+from apps.core import activity, jobs
 
-from . import mapping, read
-from .models import ImportBatch, ImportMapping
+from . import mapping, match, read
+from .models import ImportBatch, ImportMapping, ImportRow
 
 Status = ImportBatch.Status
 # Where the mapping may still be changed.
 EDITABLE = (Status.UPLOADED, Status.READY, Status.FAILED)
+KEPT_FOR = timedelta(days=30)
 
 
 @dataclass
@@ -119,3 +123,73 @@ def start_preview(batch, sheet, columns, rules):
     if changed:
         jobs.defer(preview_import, batch_id=batch.pk)
     return bool(changed)
+
+
+@transaction.atomic
+def start_commit(batch, actor):
+    """Queue the import of a previewed file. False if it is not waiting for that."""
+    from .tasks import commit_import
+
+    changed = ImportBatch.objects.filter(pk=batch.pk, status=Status.READY).update(
+        status=Status.COMMITTING, error=""
+    )
+    if changed:
+        jobs.defer(commit_import, batch_id=batch.pk, actor_id=actor.pk)
+    return bool(changed)
+
+
+@transaction.atomic
+def resolve_conflict(row_id, field, choice, actor):
+    """Settle one difference: "use" the file's name, or "keep" the contact's.
+
+    The same difference on other rows for the contact is settled with it. A "contacts" conflict
+    (two people behind one row) can only be dismissed; merging them is done on the merge page.
+    """
+    rows = ImportRow.objects.select_for_update().filter(batch__committed_at__isnull=False)
+    row = rows.filter(pk=row_id).first()
+    item = row and next((c for c in row.conflicts if c["field"] == field), None)
+    if not item:
+        return False
+    same = [row]
+    contact = None
+    if field in match.NAMES and row.contact_id:
+        contact = locked(row.contact_id)
+        if choice == "use":
+            setattr(contact, field, item["imported"])
+            contact.save(update_fields=[field, "updated_at"])
+        alike = {"field": field, "imported": item["imported"]}
+        same += list(
+            rows.filter(contact_id=row.contact_id, conflicts__contains=[alike]).exclude(pk=row.pk)
+        )
+    for one in same:
+        one.conflicts = [
+            c
+            for c in one.conflicts
+            if (c["field"], c.get("imported")) != (field, item.get("imported"))
+        ]
+    ImportRow.objects.bulk_update(same, ["conflicts"])
+    activity.log(
+        "import.conflict_resolved",
+        actor=actor,
+        obj=contact or row.batch,
+        field=field,
+        choice=choice,
+    )
+    return True
+
+
+def purge(now=None):
+    """Remove the file and the cells of every upload older than 30 days. Returns how many."""
+    old = ImportBatch.objects.filter(ts__lt=(now or timezone.now()) - KEPT_FOR).exclude(file="")
+    purged = 0
+    for batch in old:
+        batch.file.delete(save=False)  # first: a failure below leaves nothing behind unnoticed
+        with transaction.atomic():
+            batch.rows.update(raw={}, parsed={}, conflicts=[])
+            if batch.status != Status.DONE:
+                batch.status = Status.FAILED
+                batch.error = "Removed after 30 days. Upload the file again to import it."
+            batch.save(update_fields=["file", "status", "error"])
+            activity.log("import.purged", obj=batch)
+        purged += 1
+    return purged

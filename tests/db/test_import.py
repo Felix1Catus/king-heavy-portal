@@ -4,18 +4,23 @@ import csv
 import io
 import struct
 import zipfile
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from auditlog.models import LogEntry
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from procrastinate.contrib.django.models import ProcrastinateJob
 
 from apps.consent import services as consent
-from apps.consent.models import ConsentEvent
+from apps.consent.models import ConsentEvent, ConsentState, Suppression
 from apps.contacts.models import Contact, ContactMethod
 from apps.contacts.services import add_method, do_not_contact, merge
+from apps.core import jobs
 from apps.core.models import ActivityEvent
-from apps.imports import mapping, read
+from apps.imports import commit as commit_job
+from apps.imports import mapping, match, read, services, tasks
 from apps.imports.models import ImportBatch, ImportMapping, ImportRow
 from apps.imports.parse import parse
 from apps.imports.preview import judge
@@ -750,3 +755,342 @@ def test_a_merged_contact_is_found_as_its_keeper(db, make_user):
     rows = [row(1, ["+19045550100"], ["ann@example.com"])]
     judge(rows)
     assert (rows[0].outcome, rows[0].flags) == ("duplicate", [])  # one person, not two
+
+
+# A21: commit, conflicts and the 30-day purge
+
+
+@pytest.fixture
+def commit(client, run_jobs):
+    """Press Import on a previewed file and let the worker do it."""
+
+    def send(batch):
+        response = client.post(page(batch), {"action": "commit"}, follow=True)
+        run_jobs()
+        batch.refresh_from_db()
+        return response
+
+    return send
+
+
+@pytest.fixture
+def import_file(upload, submit, commit):
+    """Upload, map as offered, preview and import. Returns the finished import."""
+
+    def go(name, data=None, **mapped):
+        batch = upload(name, data)
+        submit(batch, **mapped)
+        commit(batch)
+        assert (batch.status, batch.error) == ("done", "")
+        return batch
+
+    return go
+
+
+def everything():
+    """All that an import could add to or change."""
+    return (
+        list(Contact.objects.order_by("pk").values_list(*match.FILLED_IF_EMPTY, "source_batch")),
+        sorted(ContactMethod.objects.values_list("contact", "kind", "value", "is_primary")),
+        [sorted(tag.name for tag in c.tags.all()) for c in Contact.objects.order_by("pk")],
+        list(ConsentEvent.objects.order_by("pk").values_list("pk", flat=True)),
+        list(Suppression.objects.order_by("pk").values_list("pk", "lifted_at")),
+        list(ConsentState.objects.order_by("pk").values_list("pk", "status")),
+    )
+
+
+def named(first, last=""):
+    return Contact.objects.get(first_name=first, last_name=last)
+
+
+def values(contact):
+    return sorted(contact.methods.values_list("value", flat=True))
+
+
+def test_an_import_writes_contacts_and_no_consent(import_file, on_file, client, manager):
+    *_, events, suppressions, states = everything()
+    batch = import_file("calls.xlsx", change={"Bill To": "tag"})
+
+    marcus = named("Marcus", "Bell")
+    assert (marcus.company, marcus.notes, marcus.source, marcus.source_batch) == (
+        "Bell Grading LLC",
+        "317G for a week",
+        "towbook",
+        batch,
+    )
+    assert values(marcus) == ["+19045550110", "marcus.bell@example.com"]
+    assert marcus.methods.filter(is_primary=True).count() == 2
+    assert marcus.methods.get(kind="phone").raw == "(904) 555-0110"
+    assert [tag.name for tag in marcus.tags.all()] == ["Cash"]
+    assert values(named("José", "Peña")) == ["+19045550119", "+19045550120"]
+    assert values(named("Rosa", "Diaz")) == ["+19045550115"]  # the bad email is left out
+    dana = on_file["dana"]
+    assert values(dana) == ["+19045550112", "dana@example.com"]
+    assert dana.source_batch_id is None  # already a contact
+    on_file["bob"].refresh_from_db()
+    assert on_file["bob"].first_name == "Bob"  # not written over
+    assert Contact.objects.count() == 5 + 4
+
+    assert everything()[3:] == (events, suppressions, states)
+    assert batch.committed_at is not None
+    assert {k: v for k, v in batch.counts.items() if k != "flags"} == {
+        "rows": 13,
+        "excluded": 3,
+        "new": 4,
+        "update": 3,  # Pat too now: the file's "Bill To" gives a tag
+        "duplicate": 1,
+        "held": 2,
+    }
+    logged = ActivityEvent.objects.get(verb="import.committed")
+    assert (logged.actor, logged.object_id) == (manager, str(batch.pk))
+    assert logged.data["new"] == 4
+    assert LogEntry.objects.get_for_object(marcus).filter(actor=manager).exists()
+    html = client.get(page(batch)).content.decode()
+    assert "4 new contacts" in html
+
+
+def test_bad_values_are_flagged_and_rows_with_neither_held(import_file, on_file):
+    batch = import_file("calls.xlsx")
+    held = batch.rows.get(row_number=10)
+    assert (held.outcome, held.flags, held.contact) == (
+        "held",
+        ["invalid_phone", "invalid_email"],
+        None,
+    )
+    assert not Contact.objects.filter(first_name="Nobody").exists()
+    assert not ContactMethod.objects.filter(value__contains="555-12").exists()
+    assert batch.rows.get(row_number=12).flags == ["invalid_email"]
+    # Mona's number with Otto's email: neither gets the other's.
+    assert batch.rows.get(row_number=11).contact is None
+    assert values(on_file["phone_owner"]) == ["+19045550114"]
+    assert values(on_file["email_owner"]) == ["other@example.com"]
+
+
+@pytest.mark.parametrize("name", FORMATS)
+def test_the_same_file_twice_adds_nothing(import_file, on_file, name):
+    import_file("calls.xlsx", change={"Bill To": "tag"})
+    after_first = everything()
+    again = import_file(name, change={"Bill To": "tag"})
+    assert everything() == after_first
+    assert (again.counts["new"], again.counts["update"]) == (0, 0)
+    assert again.counts["duplicate"] == 8
+
+
+def test_a_newer_reordered_export_adds_only_new_people(import_file, on_file):
+    import_file("calls.xlsx")
+    contacts = set(Contact.objects.values_list("pk", flat=True))
+    methods = set(ContactMethod.objects.values_list("value", flat=True))
+    newer = import_file("calls_newer.csv")
+    added = Contact.objects.exclude(pk__in=contacts)
+    assert sorted(str(c) for c in added) == ["Nina Newcomer", "O'Neil Ray"]
+    assert set(ContactMethod.objects.values_list("value", flat=True)) - methods == {
+        "+19045550121",
+        "nina@example.com",
+        "+19045550122",
+    }
+    assert (newer.counts["new"], newer.counts["update"]) == (2, 0)
+
+
+def test_an_opted_out_person_stays_opted_out_after_a_reimport(import_file):
+    stop("9045550116")
+    import_file("calls.xlsx")
+    named("Sam", "Stop").delete()
+    import_file("calls.xlsx")
+    assert values(named("Sam", "Stop")) == ["+19045550116"]  # back as a contact
+    row = Suppression.objects.active("sms", "+19045550116").get()
+    assert row.reason == "sms_stop"
+    assert ConsentState.objects.get(address="+19045550116", purpose="marketing").status == (
+        "withdrawn"
+    )
+    # The only consent rows are the STOP's own: the imports wrote none.
+    assert set(ConsentEvent.objects.values_list("action", flat=True)) == {"withdrawn"}
+    assert ConsentEvent.objects.count() == 2
+
+
+def test_an_address_added_to_a_do_not_contact_person_is_opted_out(import_file, make_user):
+    dana = contact("Dana", "Ortiz", phones=["9045550112"])
+    do_not_contact(dana, make_user("Admin"))
+    import_file("calls.xlsx")
+    assert values(dana) == ["+19045550112", "dana@example.com"]
+    assert Suppression.objects.active("email", "dana@example.com").get().reason == (
+        "do_not_contact"
+    )
+
+
+def test_contacts_are_matched_again_when_written(upload, submit, commit, make_user):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    assert batch.counts["new"] == 8
+    keeper = contact("Marcus", "Bell", phones=["9045550199"])
+    typed_since = contact("Marcus", "B", phones=["9045550110"])
+    merge(keeper, typed_since, make_user("Admin"))
+    commit(batch)
+    assert batch.counts["new"] == 7
+    assert batch.rows.get(row_number=5).contact == keeper
+    assert "marcus.bell@example.com" in values(keeper)
+
+
+def test_an_import_that_stops_part_way_is_finished_by_running_it_again(
+    upload, submit, commit, client, monkeypatch
+):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    real = commit_job.add_method
+
+    def fail_on_rosa(contact, kind, typed, actor=None):
+        if "0115" in typed:
+            raise RuntimeError("the database went away")
+        return real(contact, kind, typed, actor)
+
+    monkeypatch.setattr(commit_job, "ROWS_A_TRANSACTION", 2)
+    monkeypatch.setattr(commit_job, "add_method", fail_on_rosa)
+    commit(batch)
+    assert batch.status == "ready"  # the button is there again
+    assert "Something went wrong" in batch.error
+    written = batch.rows.exclude(contact=None).count()
+    assert written == 5  # three transactions of two: rows 5, 7, 8, 9 and 11 (10 is held)
+    assert not Contact.objects.filter(first_name="Rosa").exists()
+
+    monkeypatch.setattr(commit_job, "add_method", real)
+    commit(batch)
+    assert (batch.status, batch.error) == ("done", "")
+    assert Contact.objects.filter(first_name="Marcus").count() == 1
+    assert (batch.counts["new"], batch.counts["duplicate"]) == (8, 1)
+
+
+def test_pressing_import_twice_queues_it_once(upload, submit, client):
+    batch = upload("calls.xlsx")
+    submit(batch)
+    client.post(page(batch), {"action": "commit"})
+    response = client.post(page(batch), {"action": "commit"}, follow=True)
+    assert "Nothing was changed" in response.content.decode()
+    assert ProcrastinateJob.objects.filter(task_name="imports.commit_import").count() == 1
+    assert b'http-equiv="refresh"' in response.content
+
+
+def test_a_file_not_yet_previewed_cannot_be_imported(upload, client):
+    batch = upload("calls.xlsx")
+    client.post(page(batch), {"action": "commit"})
+    assert not ProcrastinateJob.objects.filter(task_name="imports.commit_import").exists()
+
+
+def test_import_jobs_take_turns():
+    jobs_of_imports = (tasks.preview_import, tasks.commit_import, tasks.purge)
+    assert {job.lock for job in jobs_of_imports} == {"import"}
+
+
+CONFLICTS = "/admin/imports/importbatch/conflicts/"
+
+
+def renamed(*rows):
+    """A CSV of (name, phone, email, company) rows."""
+    return csv_bytes([["Name", "Phone", "Email", "Company"], *rows])
+
+
+def test_differences_are_settled_on_the_conflicts_screen(import_file, client, upload):
+    bob = contact("Bob", "Lee", phones=["9045550100"], company="Lee Land")
+    same = ["Robert Lee", "9045550100", "", "Lee Grading"]
+    batch = import_file("a.csv", renamed(same, same), rule="all")
+    rows = list(batch.rows.all())
+    assert [c["field"] for c in rows[0].conflicts] == ["first_name", "company"]
+    html = client.get(CONFLICTS).content.decode()
+    assert "the portal has “Bob”, the file “Robert”" in html
+    assert "the portal has “Lee Land”, the file “Lee Grading”" in html
+
+    def settle(field, choice, row=rows[0]):
+        data = {"row": row.pk, "field": field, "choice": choice}
+        return client.post(f"{CONFLICTS}?batch={batch.pk}", data, follow=True)
+
+    settle("first_name", "use")
+    settle("company", "keep")
+    bob.refresh_from_db()
+    assert (bob.first_name, bob.company) == ("Robert", "Lee Land")
+    assert not ImportRow.objects.exclude(conflicts=[]).exists()  # both rows, one decision each
+    assert "Nothing to settle" in client.get(CONFLICTS).content.decode()
+    assert "already been settled" in settle("company", "use").content.decode()
+    bob.refresh_from_db()
+    assert bob.company == "Lee Land"
+    logged = ActivityEvent.objects.filter(verb="import.conflict_resolved")
+    assert sorted((e.data["field"], e.data["choice"]) for e in logged) == [
+        ("company", "keep"),
+        ("first_name", "use"),
+    ]
+
+
+def test_two_people_behind_a_row_can_be_merged_or_dismissed(import_file, client, make_user):
+    mona = contact("Mona", phones=["9045550100"])
+    otto = contact("Otto", emails=["otto@example.com"])
+    data = renamed(["Mona", "9045550100", "otto@example.com", ""])
+    batch = import_file("a.csv", data, rule="all")
+    row = batch.rows.get()
+    response = client.get(f"{CONFLICTS}?batch={batch.pk}")
+    merge_page = f"/admin/contacts/contact/merge/?id={mona.pk}&id={otto.pk}"
+    assert f'href="{merge_page.replace("&", "&amp;")}"' in response.content.decode()
+
+    merge(mona, otto, make_user("Admin"))
+    html = client.get(CONFLICTS).content.decode()
+    assert "Merge them" not in html  # one person now
+    client.post(CONFLICTS, {"row": row.pk, "field": "contacts", "choice": "dismiss"})
+    row.refresh_from_db()
+    assert row.conflicts == []
+    assert client.get(f"{CONFLICTS}?batch=junk").status_code == 200
+
+
+def test_staff_cannot_settle_conflicts(import_file, client, sign_in):
+    bob = contact("Bob", phones=["9045550100"])
+    batch = import_file("a.csv", renamed(["Robert", "9045550100", "", ""]), rule="all")
+    sign_in("Staff")
+    data = {"row": batch.rows.get().pk, "field": "first_name", "choice": "use"}
+    assert client.post(CONFLICTS, data).status_code == 403
+    bob.refresh_from_db()
+    assert bob.first_name == "Bob"
+
+
+def test_a_preview_has_nothing_to_settle_yet(upload, submit, client):
+    contact("Bob", phones=["9045550100"])
+    batch = upload("a.csv", renamed(["Robert", "9045550100", "", ""]))
+    submit(batch, rule="all")
+    assert "Nothing to settle" in client.get(CONFLICTS).content.decode()
+
+
+def test_a_merge_moves_the_import_rows_to_the_contact_kept(import_file, make_user):
+    batch = import_file("a.csv", renamed(["Ann", "9045550100", "", ""]), rule="all")
+    ann = batch.rows.get().contact
+    keeper = contact("Annie", phones=["9045550101"])
+    merge(keeper, ann, make_user("Admin"))
+    assert batch.rows.get().contact == keeper
+
+
+def aged(batch, days):
+    ImportBatch.objects.filter(pk=batch.pk).update(ts=timezone.now() - timedelta(days=days))
+    return batch
+
+
+def test_file_and_cells_are_removed_after_30_days(import_file, upload, submit, client, run_jobs):
+    contact("Bob", phones=["9045550100"])
+    done = import_file("a.csv", renamed(["Robert", "9045550100", "", ""]), rule="all")
+    waiting = upload("calls.xlsx")
+    submit(waiting)
+    young = upload("calls.xls")
+    files = [Path(batch.file.path) for batch in (done, waiting, young)]
+    aged(done, 31), aged(waiting, 31), aged(young, 29)
+
+    jobs.defer(tasks.purge, timestamp=0)  # the daily run
+    run_jobs()
+
+    assert [file.exists() for file in files] == [False, False, True]
+    for batch in (done, waiting, young):
+        batch.refresh_from_db()
+    old = ImportRow.objects.filter(batch__in=[done, waiting])
+    assert {(str(r.raw), str(r.parsed), str(r.conflicts)) for r in old} == {("{}", "{}", "[]")}
+    assert (done.status, bool(done.file)) == ("done", False)
+    assert waiting.status == "failed"
+    assert "Removed after 30 days" in waiting.error
+    assert young.status == "uploaded"
+    assert Contact.objects.filter(first_name="Bob").exists()  # contacts stay
+    for batch in (done, waiting):
+        assert client.get(page(batch)).status_code == 200
+    html = client.get(page(done)).content.decode()
+    assert "removed after 30 days" in html
+    assert ActivityEvent.objects.filter(verb="import.purged").count() == 2
+    assert services.purge() == 0  # once

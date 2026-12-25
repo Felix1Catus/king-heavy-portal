@@ -9,11 +9,12 @@ from django.utils import timezone
 from apps.consent import services as consent
 from apps.consent.models import Suppression
 from apps.core import activity
+from apps.imports.models import ImportRow
 
 from .models import Contact, ContactMethod
 
 
-def _locked(contact_id):
+def locked(contact_id):
     """The contact as it now is, one writer at a time: one merged away stands for the one kept."""
     contact = Contact.objects.select_for_update().get(pk=contact_id)
     while contact.merged_into_id:
@@ -43,7 +44,7 @@ def _opt_out(contact, method, actor):
 @transaction.atomic
 def save_method(method, actor=None):
     """Store a new or changed phone or email (already cleaned). The first of a kind is primary."""
-    contact = method.contact = _locked(method.contact_id)
+    contact = method.contact = locked(method.contact_id)
     before = ContactMethod.objects.filter(pk=method.pk).first() if method.pk else None
     method.is_primary = not (
         ContactMethod.objects.filter(contact=contact, kind=method.kind, is_primary=True)
@@ -77,7 +78,7 @@ def delete_method(method):
 @transaction.atomic
 def do_not_contact(contact, actor):
     """Opt out every address of the contact, on both channels, now and as they are added."""
-    contact = _locked(contact.pk)
+    contact = locked(contact.pk)
     if contact.do_not_contact_at is None:
         contact.do_not_contact_at = timezone.now()
         contact.do_not_contact_by = actor
@@ -95,7 +96,7 @@ def lift_do_not_contact(contact, actor, note):
         raise consent.CannotLift("Only an Admin may lift an opt-out.")
     if not note.strip():
         raise consent.CannotLift("Say why the opt-out is lifted.")
-    contact = _locked(contact.pk)
+    contact = locked(contact.pk)
     if contact.do_not_contact_at is None:
         return contact
     contact.do_not_contact_at = contact.do_not_contact_by = None
@@ -136,6 +137,8 @@ def merge(winner, loser, actor):
         method.save(update_fields=["contact", "is_primary"])
     for kind in ContactMethod.Kind.values:
         _keep_one_primary(winner.pk, kind)
+
+    ImportRow.objects.filter(contact=loser).update(contact=winner)  # for the conflicts screen
 
     winner.tags.add(*loser.tags.all())
     loser.tags.clear()
