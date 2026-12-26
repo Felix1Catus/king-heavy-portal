@@ -29,6 +29,7 @@ from apps.inspections import services
 from apps.inspections.models import AttachmentUnit, Inspection, Unit
 from apps.leads.models import Alert, Lead, Spend
 from apps.messaging.models import Campaign, InboundMessage, Template
+from apps.messenger.models import MessengerSettings, MessengerThread
 from tests.conftest import enrol, jpeg
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
@@ -90,6 +91,8 @@ ROWS = {
     "flows:restore": ("/portal/flows/{flow}/versions/1/restore", EDITORS_POST),
     "flows:test": ("/portal/flows/{flow}/test", MANAGERS),
     "flows:test_event": ("/portal/flows/{flow}/test/event", EDITORS_POST),
+    # Meta's webhook: with no verify token saved it lets nobody in
+    "messenger:webhook": ("/hooks/meta/messenger/", ("403",) * 5),
     # Google Ads: a POST only, checked by the key in its body
     "hooks:google_ads_lead_form": ("/hooks/google-ads/lead-form/", ("405",) * 5),
     # the providers' webhooks: a POST only, checked by signature or secret
@@ -318,6 +321,32 @@ ROWS = {
         "inspections/attachmentunit", "inspections_attachmentunit", "{attachment_unit}",
         view=ADMINS, add=ADMINS, delete=OWNER,
     ),
+    # Messenger: everyone sees who has written; only an Admin sets it up or deletes a person
+    **admin_model(
+        "messenger/messengerthread", "messenger_messengerthread", "{messenger_thread}",
+        view=SIGNED_IN, add=NOBODY, delete=ADMINS,
+    ),
+    "admin:messenger_messengersettings_changelist": (
+        "/admin/messenger/messengersettings/", ADMINS_SENT_ON,
+    ),
+    "admin:messenger_messengersettings_add": (
+        "/admin/messenger/messengersettings/add/", NOBODY,
+    ),
+    "admin:messenger_messengersettings_history": (
+        "/admin/messenger/messengersettings/1/history/", ADMINS,
+    ),
+    "admin:messenger_messengersettings_delete": (
+        "/admin/messenger/messengersettings/1/delete/", NOBODY,
+    ),
+    "admin:messenger_messengersettings_change": (
+        "/admin/messenger/messengersettings/1/change/", ADMINS,
+    ),
+    "admin/messenger/messengersettings/<path:object_id>/": (
+        "/admin/messenger/messengersettings/1/", SENT_ON,
+    ),
+    "admin:messenger_messengersettings_page_menu": (
+        "/admin/messenger/messengersettings/page-menu/", ("login", "403", "403", "405", "405"),
+    ),
 }  # fmt: skip
 
 
@@ -352,6 +381,7 @@ def things(clean_queue, make_user):
     target = make_user("Staff", "target@example.com")
     enrol(target)
     SiteSettings.load()
+    MessengerSettings.load()
     listed = TestAddress.objects.create(channel="sms", address="+19045550100")
     for name in ("rt", "bulk"):
         Heartbeat.objects.create(name=name, at=timezone.now())
@@ -405,6 +435,7 @@ def things(clean_queue, make_user):
         "entry": LogEntry.objects.get_for_object(target).first().pk,
         "job": ProcrastinateJob.objects.get().pk,
         "entry_listed": listed.pk,
+        "messenger_thread": MessengerThread.objects.create(psid="100200300").pk,
         "secret": Secret.objects.create(name="turnstile_secret", ciphertext=b"x").pk,
     }
 

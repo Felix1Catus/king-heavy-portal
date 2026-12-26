@@ -54,6 +54,10 @@ PROVIDER_SMS = provider("PROVIDER_SMS")
 PROVIDER_EMAIL = provider("PROVIDER_EMAIL")
 # "live" lets the Towbook import sign in to app.towbook.com; "fake" answers with made-up people.
 PROVIDER_TOWBOOK = provider("PROVIDER_TOWBOOK")
+# "live" sends Messenger replies to Meta; "fake" keeps them on this server.
+PROVIDER_MESSENGER = provider("PROVIDER_MESSENGER")
+# Meta retires each Graph API version after about two years.
+META_GRAPH_VERSION = env("META_GRAPH_VERSION") or "v27.0"
 # Tries at signing in to Towbook, counted per person and per Towbook username.
 ACCOUNT_RATE_LIMITS = {"towbook_sign_in": "5/15m/key,20/d/key"}
 FORCE_TEST_MODE = env("FORCE_TEST_MODE", "1") != "0"
@@ -90,6 +94,7 @@ INSTALLED_APPS = [
     "apps.chat",
     "apps.leads",
     "apps.inspections",
+    "apps.messenger",
 ]
 
 MIDDLEWARE = [

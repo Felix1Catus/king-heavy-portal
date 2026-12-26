@@ -115,6 +115,21 @@ def _clean(text, most):
     return str(text or "").replace("\x00", "")[:most]
 
 
+def _open(version, graph, cat, now, **fields):
+    """A new session on its first screen: (token, the engine's opening, the session)."""
+    opening = engine.start(graph, cat, now)
+    token = secrets.token_urlsafe(32)
+    session = ChatSession.objects.create(
+        token_hash=_hash(token),
+        flow_version=version,
+        state=engine.dump_state(opening.state),
+        last_seen_at=now,
+        expires_at=now + IDLE,
+        **fields,
+    )
+    return token, opening, session
+
+
 @transaction.atomic
 def start(version_id, event, ip, user_agent="", page_url="", tracking=None):
     """A visitor's first event: make the session and apply it. None with no published flow.
@@ -125,17 +140,14 @@ def start(version_id, event, ip, user_agent="", page_url="", tracking=None):
     if version is None:
         return None
     graph, cat, now = load_graph(version.graph), catalog(), timezone.now()
-    opening = engine.start(graph, cat, now)
-    token = secrets.token_urlsafe(32)
-    session = ChatSession.objects.create(
-        token_hash=_hash(token),
-        flow_version=version,
-        state=engine.dump_state(opening.state),
+    token, opening, session = _open(
+        version,
+        graph,
+        cat,
+        now,
         ip_hash=salted_hmac("chat.ip", ip, algorithm="sha256").hexdigest() if ip else "",
         page_url=_clean(page_url, 2000),
         tracking={k: _clean(v, 200) for k, v in (tracking or {}).items() if k in TRACKING},
-        last_seen_at=now,
-        expires_at=now + IDLE,
     )
     lines = _apply(session, cat, opening, ip, user_agent)
     errors, view = {}, opening.view
@@ -145,6 +157,28 @@ def start(version_id, event, ip, user_agent="", page_url="", tracking=None):
         lines += _apply(session, cat, result, ip, user_agent)
         errors, view = result.errors, result.view
     return Turn(session, view, tuple(lines), errors, token)
+
+
+@transaction.atomic
+def start_on(channel, user_agent, tracking):
+    """A chat that another channel carries, on its first screen. None with no published flow.
+
+    Nobody holds its token: the channel keeps the session and calls `submit_to`.
+    """
+    version = published()
+    if version is None:
+        return None
+    graph, cat, now = load_graph(version.graph), catalog(), timezone.now()
+    _, opening, session = _open(
+        version,
+        graph,
+        cat,
+        now,
+        channel=channel,
+        tracking={k: _clean(v, 200) for k, v in tracking.items() if v},
+    )
+    lines = _apply(session, cat, opening, "", user_agent)
+    return Turn(session, opening.view, tuple(lines), {})
 
 
 def live(token):
@@ -160,6 +194,37 @@ def submit(token, event, ip, user_agent=""):
     session = live(token).select_for_update().first()
     if session is None:
         return None
+    return _step(session, event, ip, user_agent)
+
+
+@transaction.atomic
+def submit_to(session_pk, event, user_agent):
+    """`submit` for a channel that keeps the session itself."""
+    session = ChatSession.objects.select_for_update().filter(pk=session_pk).first()
+    if session is None or session.expires_at <= timezone.now():
+        return None
+    return _step(session, event, "", user_agent)
+
+
+def look(session):
+    """The screen a session is on. Writes nothing."""
+    graph = load_graph(session.flow_version.graph)
+    return graph, engine.view(graph, engine.load_state(session.state), catalog())
+
+
+def note_visitor(session, text):
+    """Keep in the transcript something the visitor wrote that is no answer to the screen."""
+    last = session.messages.aggregate(Max("n"))["n__max"] or 0
+    ChatMessage.objects.create(
+        session=session,
+        n=last + 1,
+        role=ChatMessage.Role.VISITOR,
+        step=str(session.state.get("step", ""))[:20],
+        text=_clean(text, 2000),
+    )
+
+
+def _step(session, event, ip, user_agent):
     # The version the chat began on, whatever has been published since.
     graph, cat, now = load_graph(session.flow_version.graph), catalog(), timezone.now()
     result = engine.handle(graph, engine.load_state(session.state), event, cat, now)
@@ -232,7 +297,7 @@ def _record_consent(session, answers, boxes, ip, user_agent):
             consent.Source.CHAT,
             (key, version),
             ticked,
-            ip=ip,
+            ip=ip or None,
             user_agent=_clean(user_agent, 500),
             page_url=session.page_url,
             chat_session=session.pk,
@@ -268,7 +333,9 @@ def _save_lead(session, cat, effect):
     answers = effect.answers
     lead = Lead.objects.select_for_update().filter(chat_session=session).first()
     if lead is None:
-        lead = Lead(chat_session=session, source=Lead.Source.CHAT)
+        messenger = session.channel == ChatSession.Channel.MESSENGER
+        source = Lead.Source.MESSENGER if messenger else Lead.Source.CHAT
+        lead = Lead(chat_session=session, source=source)
     before = (lead.phone, lead.email)
 
     for key, field in TEXT_FIELDS.items():

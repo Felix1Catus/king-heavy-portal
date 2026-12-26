@@ -86,6 +86,53 @@ Admins and Managers: "Chat editor" in the sidebar, or on the home page.
 - Customer messages sent by the chat use only Admin-made visitor templates. `{notes}` stays empty in
   them and names are cut to letters (D-198).
 
+## Connect Facebook Messenger
+A message to the company's Page then runs the same chat as the website and makes the same lead,
+with source "Messenger". Meta's screens and rules change: these steps follow its documentation as
+read on 26 December 2026 and have not been tried against the real Page.
+
+In order. The portal must already be on its real address with HTTPS.
+
+1. developers.facebook.com: make an app with the "Messenger" use case, in the business portfolio
+   that owns the Page. Note the App Secret (App settings, Basic).
+2. In the app, connect the Page and generate a Page access token. Do it signed in as a person who is
+   an admin of the Page.
+3. In the portal, Provider keys: save "Meta app secret", "Facebook Page access token" and "Meta
+   webhook verify token" (make up a long random one).
+4. On the server set `PROVIDER_MESSENGER=live` in `app.env` and restart `web` and `worker`.
+5. In the Meta app, Messenger, webhooks: paste the Callback URL shown under Messenger settings and
+   the same verify token. Subscribe the Page to `messages`, `messaging_postbacks`,
+   `messaging_referrals`, `message_echoes`, `standby` and `messaging_handovers`.
+6. On the Page (Meta Business Suite): turn off automated replies (instant reply, away message, FAQs)
+   and Meta Business Agent, or they answer over the portal and the portal goes quiet. Under Page
+   settings, Advanced messaging, say that both a bot and people reply.
+7. In the portal, Messenger settings: choose "Testers only" and save, then press "Set up the Page's
+   menu".
+8. Test: write to the Page from your own account, then mark that chat as a tester (Messenger chats,
+   owner only; it asks for your password and code) and write again. Finish a chat and check the lead
+   and the alerts. Then reply from the Page inbox and check that the portal stays quiet.
+9. Before customers can use it, Meta asks for:
+   - a public privacy policy page that names Messenger, data deletion instructions, terms of
+     service, an app icon (1024x1024) and a category, then the app switched to Live;
+   - App Review for `pages_messaging`, `pages_manage_metadata` and `pages_show_list` (it may also
+     ask for `business_management`), with a screen recording and one successful call for each
+     permission in the 30 days before;
+   - Business Verification of the company.
+   Meta's pages disagree on whether a business answering only its own Page needs the review. After
+   step 8, write to the Page from an account with no role on the app, and look under Messenger
+   chats. If that chat never appears, Meta is not passing the message on, so the review is needed.
+10. Set Messenger settings to "Everyone who messages the Page". Turning the portal's test mode off
+    (the owner's Test mode page) is also needed: while it is on, only testers are answered. It is one
+    switch for the whole portal, so email and text messages stop being held back too.
+
+To answer a customer yourself, reply in the Page inbox. The portal then stays quiet with that person
+for the hours set in Messenger settings. Messenger lets a business write only within 24 hours of the
+customer's last message; after that, call them.
+
+To stop the bot at once: Messenger settings, "Off". Replies not yet sent are dropped too. To delete
+what the portal holds about one person: delete them under Messenger chats (Admin), which takes their
+transcripts with it, then their lead and contact as usual.
+
 ## Provider keys
 Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key
 is never shown again. In the database each is encrypted with `FIELD_ENCRYPTION_KEYS`, which is kept

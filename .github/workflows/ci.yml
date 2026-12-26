@@ -41,7 +41,7 @@ jobs:
       - name: Migrations
         run: |
           uv run python manage.py makemigrations --check --dry-run
-          uv run python manage.py lintmigrations --include-apps core accounts contacts consent imports messaging catalog flows chat leads inspections
+          uv run python manage.py lintmigrations --include-apps core accounts contacts consent imports messaging catalog flows chat leads inspections messenger
       - name: Production settings checks
         env:
           PROVIDER_SMS: fake

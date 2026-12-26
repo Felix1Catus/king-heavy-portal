@@ -22,6 +22,7 @@ _MANAGER = [
     "accounts.run_import",
     "accounts.send_campaign",
     "accounts.publish_flow",
+    "messenger.change_messengerthread",
     # Their own marketing templates; the admin keeps the system and visitor ones for Admins.
     *_model("messaging.template", "view", "add", "change", "delete"),
     *_model("messaging.campaign", "view", "add", "change", "delete"),
@@ -76,6 +77,7 @@ _LEADS = [
     *_model("leads.lead", "view", "add", "change"),
     *_model("leads.leadnote", "view", "add"),
     *_model("leads.alert", "view"),  # how each alert to the team went
+    *_model("messenger.messengerthread", "view"),
 ]
 
 # Everyone reads replies and may answer a "no"; nobody edits one.
@@ -106,6 +108,7 @@ PERMISSIONS = {
         *_LEADS,
         *_REPLIES,
         *_model("leads.lead", "delete"),
+        *_model("messenger.messengerthread", "delete"),  # such as when a person asks
         *_MONEY,
     ],
     MANAGER: [

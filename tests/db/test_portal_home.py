@@ -27,6 +27,7 @@ RECORDS = ["Tags", "Consent history", "Consent wording"]
 LEADS = ["Leads", "Team alerts"]
 MONEY = ["Leads", "Money", "Spend", "Team alerts"]
 CATALOG = ["Machines", "Attachments", "Prices", "Delivery zones", "ZIP codes"]
+MESSENGER = ["Messenger chats", "Messenger settings"]
 ADMIN_SETTINGS = ["Company settings", "People", "Roles", "Test addresses", "Provider keys"]
 ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 
@@ -36,22 +37,26 @@ RETURNS = ["New return inspection", "Return inspections"]
 REGISTERS = ["Machine register", "Attachment register"]
 SIDEBAR = {
     "owner": {
-        "Web chat": [*MONEY, EDITOR, *CATALOG],
+        "Web chat": [*MONEY, EDITOR, *CATALOG, *MESSENGER],
         **BOTH,
         "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
-        "Web chat": [*MONEY, EDITOR, *CATALOG],
+        "Web chat": [*MONEY, EDITOR, *CATALOG, *MESSENGER],
         **BOTH,
         "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
     },
-    "Manager": {"Web chat": [*MONEY, EDITOR], **BOTH, "Equipment returns": RETURNS},
+    "Manager": {
+        "Web chat": [*MONEY, EDITOR, "Messenger chats"],
+        **BOTH,
+        "Equipment returns": RETURNS,
+    },
     "Staff": {
-        "Web chat": LEADS,
+        "Web chat": [*LEADS, "Messenger chats"],
         "SMS & email campaigns": ["Replies", "Contacts", "Groups"],
         "Equipment returns": RETURNS,
     },

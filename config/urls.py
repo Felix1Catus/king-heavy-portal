@@ -28,6 +28,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("chat/", include("apps.chat.urls")),
     path("portal/flows/", include("apps.flows.urls")),
+    path("hooks/meta/messenger/", include("apps.messenger.urls")),
     path("hooks/", include("apps.leads.urls")),
     path("", include("apps.messaging.urls")),
     path("c/", include("apps.consent.urls")),

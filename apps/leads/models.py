@@ -42,6 +42,9 @@ class Lead(models.Model):
         CONVERTED = "converted", "Converted"
         LOST = "lost", "Lost"
 
+    # Sources that are a conversation, so a lead may still be half filled in.
+    CHATS = (Source.CHAT, Source.MESSENGER)
+
     # A lead moved to one of these has been spoken to.
     REACHED = (
         Status.CONTACTED,
@@ -187,6 +190,16 @@ class Lead(models.Model):
             kwargs["update_fields"] = {*fields, *changed}
         super().save(*args, **kwargs)
 
+    @property
+    def unfinished_chat(self):
+        """A conversation that stopped half way. A lead typed in by hand with source Messenger
+        is none: it has no chat."""
+        if self.complete:
+            return False
+        if self.source == self.Source.MESSENGER:
+            return self.chat_session_id is not None
+        return self.source == self.Source.CHAT
+
     @classmethod
     def uncontacted(cls):
         """The filter for the leads nobody has spoken to yet."""
@@ -280,6 +293,7 @@ class Alert(models.Model):
         UPDATE = "update", "Lead changed"
         BUNDLE = "bundle", "Many leads at once"
         TEST = "test", "Test"
+        INBOX = "inbox", "Messenger chat waiting"
 
     class Status(models.TextChoices):
         PENDING = "pending", "Waiting"

@@ -3,11 +3,17 @@
 import ipaddress
 from datetime import UTC, datetime, timedelta
 
+from django.conf import settings
 from django.db import connection
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 
+from apps.core import normalize
 from apps.core.models import RateCounter
+from chatengine import engine
+from chatengine.types import Answer
+
+from .models import ChatSession
 
 KEPT = timedelta(days=2)  # longer than any window below
 
@@ -41,6 +47,22 @@ def address_key(ip):
     except ValueError:
         address = "unknown"
     return salted_hmac("chat.limit", str(address), algorithm="sha256").hexdigest()[:32]
+
+
+def too_many_for_number(event, session_pk=None):
+    """One phone number is taken in only so many chats a day."""
+    if not isinstance(event, Answer):
+        return False
+    # Read as the engine reads it, or padding the number would slip past the limit.
+    text = engine.typed_text(event.text)
+    if len(text) > 60:
+        return False
+    number = normalize.phone(text)
+    if number is None:
+        return False
+    since = datetime.now(UTC) - timedelta(days=1)
+    others = ChatSession.objects.filter(phone=number.e164, created_at__gte=since)
+    return others.exclude(pk=session_pk).count() >= settings.CHAT_SESSIONS_PER_PHONE_DAY
 
 
 def count(key, since):

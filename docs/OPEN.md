@@ -100,6 +100,15 @@ already has this number.
 X5 (lawyer) is not needed for stage a, but no consent box has any effect until an Admin publishes
 wording.
 
+## Facebook Messenger
+
+| # | question or gap | until answered |
+|---|---|---|
+| M1 | Which company documents will you give Meta for Business Verification? Which ones are enough is not confirmed. | the portal works for testers only |
+| M2 | Is there a privacy policy page that names Messenger, and data deletion instructions? Meta asks for both before the app goes Live. | the app cannot go Live |
+| M3 | Who on the team watches the Page inbox? "Talk to a person" sends people there. | an alert is sent to every active staff user and the main number |
+| M4 | Not tried against the real Facebook: sending, the menu button, webhook delivery, App Review. | proved against a pretend Meta only |
+
 ## Equipment return inspections
 
 | # | question or gap | until answered |
