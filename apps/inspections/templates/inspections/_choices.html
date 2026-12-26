@@ -1,0 +1,9 @@
+<fieldset class="field {{ layout }}">
+  <legend>{{ field.label }}</legend>
+  <div class="choices">
+    {% for choice in field %}
+      <label class="choice">{{ choice.tag }} <span>{{ choice.choice_label }}</span></label>
+    {% endfor %}
+  </div>
+  {% include "inspections/_errors.html" %}
+</fieldset>

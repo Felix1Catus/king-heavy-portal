@@ -717,6 +717,26 @@ review.
 **Not tested:** any live Towbook sign-in or read; real call data; PostgreSQL 18 and WebKit (CI runs
 them); the images and the compose stack; the extension against Towbook.
 
+## Driver return inspection (the owner's request, 25 December)
+
+A phone form under `/inspect/` that a driver fills in when a rented machine comes back (D-150 to
+D-155), in `apps/inspections`. The office reads the records under "Equipment returns".
+
+**Proof:** `tests/db/test_inspections.py` (rules, access, photos, the Discord text, the register
+loader), `tests/db/test_roles.py` (a row for every new address), `tests/browser/test_inspection_screens.py`
+(a return on a phone-sized screen, and photos and answers on a bad connection).
+
+**Full run (2026-12-26, local, with the Towbook import merged in):** 1,456 non-browser tests passed,
+2 skipped; 29 browser tests passed on Chromium; `ruff`, `lint-imports`, `makemigrations --check`,
+`lintmigrations` and `check --deploy` clean; `pip-audit` clean but for one advisory passed over (D-154).
+
+**Reviewed** by separate readers before the pull request: what they found was reproduced, fixed and
+covered by tests.
+
+**Not tested:** WebKit and a real iPhone (CI runs WebKit); a real camera photo of any phone; the
+images and the compose stack with the media volume; the demo server; nothing has been used by a
+driver.
+
 ## Stage c: the chat editor (C1 to C9)
 
 "Chat editor" in the sidebar draws the flow, edits it, tests it and publishes it. Publishing is

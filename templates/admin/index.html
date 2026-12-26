@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% comment %}The home page: the two parts of the portal, then settings (apps/core/navigation.py).{% endcomment %}
+{% comment %}The home page: the parts of the portal, then settings (apps/core/navigation.py).{% endcomment %}
 
 {% block title %}{{ title }} | {{ site_title }}{% endblock %}
 
@@ -61,15 +61,17 @@
             {% endfor %}
           </ul>
         {% endif %}
-        <ul class="portal-coming">
-          {% for icon, name, text in section.coming %}
-            <li>
-              <span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>
-              <span><strong>{{ name }}</strong><small>{{ text }}</small></span>
-              <em>Coming soon</em>
-            </li>
-          {% endfor %}
-        </ul>
+        {% if section.coming %}
+          <ul class="portal-coming">
+            {% for icon, name, text in section.coming %}
+              <li>
+                <span class="material-symbols-outlined" aria-hidden="true">{{ icon }}</span>
+                <span><strong>{{ name }}</strong><small>{{ text }}</small></span>
+                <em>Coming soon</em>
+              </li>
+            {% endfor %}
+          </ul>
+        {% endif %}
       </section>
     {% endfor %}
   </div>

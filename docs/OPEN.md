@@ -73,3 +73,11 @@ already has this number.
 
 X5 (lawyer) is not needed for stage a, but no consent box has any effect until an Admin publishes
 wording.
+
+## Equipment return inspections
+
+| # | question or gap | until answered |
+|---|---|---|
+| E1 | Inspection photos are not in the nightly database dump. Where should they be copied? | keep the phone's own copies and add them to the Towbook call; do not count on the portal as the only store |
+| E2 | Should there also be a delivery inspection, so that return fuel, hours and damage are compared by the portal? | the driver may type the delivery fuel and hours; damage is compared by eye |
+| E3 | The type of some attachments is not recorded in the equipment register. | shown by number and serial alone |

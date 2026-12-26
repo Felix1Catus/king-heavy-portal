@@ -29,40 +29,52 @@ ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 
 BOTH = {"SMS & email campaigns": CAMPAIGNS, "Consent & records": RECORDS}
 EDITOR = "Chat editor"
+RETURNS = ["New return inspection", "Return inspections"]
+REGISTERS = ["Machine register", "Attachment register"]
 SIDEBAR = {
     "owner": {
         "Web chat": [*MONEY, EDITOR, *CATALOG],
         **BOTH,
+        "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
         "Web chat": [*MONEY, EDITOR, *CATALOG],
         **BOTH,
+        "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
     },
-    "Manager": {"Web chat": [*MONEY, EDITOR], **BOTH},
-    "Staff": {"Web chat": LEADS, "SMS & email campaigns": ["Contacts", "Groups"]},
+    "Manager": {"Web chat": [*MONEY, EDITOR], **BOTH, "Equipment returns": RETURNS},
+    "Staff": {
+        "Web chat": LEADS,
+        "SMS & email campaigns": ["Contacts", "Groups"],
+        "Equipment returns": RETURNS,
+    },
 }
-# The home page's links: (web chat, campaigns, setup)
+# The home page's links: (web chat, campaigns, equipment returns, setup)
+HOME_RETURNS = [*RETURNS, "Machine register"]
 HOME_LINKS = {
     "owner": (
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
+        HOME_RETURNS,
         [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
     ),
     "Admin": (
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
+        HOME_RETURNS,
         ADMIN_SETTINGS,
     ),
     "Manager": (
         ["Leads", "Money", "Website chat", EDITOR],
         ["Contacts", "Groups", "Message templates"],
+        RETURNS,
         [],
     ),
-    "Staff": (["Leads", "Website chat"], ["Contacts", "Groups"], []),
+    "Staff": (["Leads", "Website chat"], ["Contacts", "Groups"], RETURNS, []),
 }
 
 
@@ -89,17 +101,17 @@ def test_the_home_page(role, client, sign_in):
     sign_in(role)
     response = client.get(HOME)
     home = response.context["home"]
-    web_chat, campaigns = home["sections"]
+    web_chat, campaigns, returns = home["sections"]
     got = tuple(
         [link["title"] for link in part]
-        for part in (web_chat["actions"], campaigns["actions"], home["setup"])
+        for part in (web_chat["actions"], campaigns["actions"], returns["actions"], home["setup"])
     )
     assert got == HOME_LINKS[role]
     page = response.content.decode()
     assert "Website chat" in page
     assert ("Chat editor" in page) == (role != "Staff")
     assert page.count("<em>Coming soon</em>") == 1
-    assert ('id="settings-title"' in page) == bool(HOME_LINKS[role][2])
+    assert ('id="settings-title"' in page) == bool(HOME_LINKS[role][3])
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -160,6 +172,12 @@ def test_the_trail_names_the_section(client, sign_in):
         ("consent_suppression_changelist", (), [*campaigns, "Do not contact"]),
         ("core_testaddress_changelist", (), ["Home", "Settings", "Test addresses"]),
         ("contacts_group_changelist", (), [*campaigns, "Groups"]),
+        (
+            "inspections_inspection_changelist",
+            (),
+            ["Home", "Equipment returns", "Return inspections"],
+        ),
+        ("inspections_unit_add", (), ["Home", "Equipment returns", "Machine register", "Add"]),
     ]:
         assert trail(client.get(reverse(f"admin:{name}", args=args))) == expected, name
 

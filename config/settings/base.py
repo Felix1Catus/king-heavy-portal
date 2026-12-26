@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     "apps.flows",
     "apps.chat",
     "apps.leads",
+    "apps.inspections",
 ]
 
 MIDDLEWARE = [

@@ -1,0 +1,38 @@
+{% extends "inspections/base.html" %}
+
+{% block content %}
+  <h1>Equipment returns</h1>
+  <a class="button primary" href="{% url 'inspections:new' %}">New return inspection</a>
+
+  {% if drafts %}
+    <h2>Not submitted yet</h2>
+    <ul class="rows">
+      {% for inspection in drafts %}
+        <li>
+          <a href="{% url 'inspections:detail' inspection.pk %}">
+            <strong>{{ inspection.unit_label }}</strong>
+            <span>Return call {{ inspection.return_call }} · started {{ inspection.created_at|date:"M j, g:i A" }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if recent %}
+    <h2>Your last submitted</h2>
+    <ul class="rows">
+      {% for inspection in recent %}
+        <li>
+          <a href="{% url 'inspections:detail' inspection.pk %}">
+            <strong>{{ inspection.unit_label }}</strong>
+            <span>Return call {{ inspection.return_call }} · {{ inspection.submitted_at|date:"M j, g:i A" }}</span>
+          </a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if perms.inspections.view_inspection %}
+    <p><a href="{% url 'admin:inspections_inspection_changelist' %}">All drivers' inspections</a></p>
+  {% endif %}
+{% endblock %}

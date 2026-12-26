@@ -1,0 +1,31 @@
+{% extends "inspections/base.html" %}
+
+{% block title %}Which machine came back?{% endblock %}
+
+{% block content %}
+  <p class="step">Step 1 of 2</p>
+  <h1>Which machine came back?</h1>
+  <form method="post" novalidate autocomplete="off">
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
+    <section class="card">
+      {% include "inspections/_text.html" with field=form.return_call %}
+      {% include "inspections/_text.html" with field=form.contract %}
+    </section>
+    <section class="card">
+      {% include "inspections/_text.html" with field=form.unit %}
+      {% if not form.fields.unit.queryset %}
+        <p class="warn">The machine register is empty. Type the sticker number below, and ask an Admin to fill the register.</p>
+      {% endif %}
+      {% include "inspections/_text.html" with field=form.unit_other %}
+    </section>
+    <section class="card">
+      {% if form.fields.attachments.queryset %}
+        {% include "inspections/_choices.html" with field=form.attachments layout="stack" %}
+      {% endif %}
+      {% include "inspections/_text.html" with field=form.attachments_other %}
+      {% include "inspections/_text.html" with field=form.attachments_missing %}
+    </section>
+    <button type="submit" class="button primary">Continue</button>
+  </form>
+{% endblock %}
