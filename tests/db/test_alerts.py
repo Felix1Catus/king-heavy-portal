@@ -224,3 +224,12 @@ def test_the_email_says_how_to_reach_them_and_what_they_wrote(team, run_jobs):
     assert "Email: dana@example.com" in body
     assert "Notes: Next week" in body
     assert "Came from: Google Ads form" in body
+
+
+@pytest.mark.django_db
+def test_an_account_that_is_not_on_the_team_is_told_nothing():
+    User.objects.create_user(email="driver@example.com", is_staff=False)
+    User.objects.create_user(email="office@example.com", is_staff=True)
+    addresses = [address for _, address in alerts.recipients(SiteSettings.load())]
+    assert "office@example.com" in addresses
+    assert "driver@example.com" not in addresses

@@ -238,7 +238,11 @@ def _gaps(request):
         gaps.append("Nobody is emailed: save the Postmark key and the alerts sender email.")
     if row.test_mode or settings.FORCE_TEST_MODE:
         TestAddress = apps.get_model("core.TestAddress")
-        users = apps.get_model("accounts.User").objects.filter(is_active=True).order_by("email")
+        users = (
+            apps.get_model("accounts.User")
+            .objects.filter(is_active=True, is_staff=True)
+            .order_by("email")
+        )
         extra = row.alert_extra_emails or []
         missed = [
             address
