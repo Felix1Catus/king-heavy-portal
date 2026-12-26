@@ -3,20 +3,22 @@
 Every write holds the address lock until its transaction ends. The send gate (task B11) takes the
 same lock, so that an opt-out and a send to one address never cross.
 
-Not here yet, because the tables are not: blocking queued messages when somebody opts out (task
-B11) and stamping campaign recipients (task D6).
+An opt-out tells `signals.withdrawn`: messaging blocks what is waiting for that address.
 """
 
 from dataclasses import dataclass
 from datetime import timedelta
 
+from django.apps import apps
+from django.conf import settings
 from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.contacts.models import Contact, ContactMethod
 from apps.core import activity, jobs, normalize
-from apps.core.models import Channel, SiteSettings
+from apps.core.models import Channel, Secret, SiteSettings
 
+from . import signals
 from .models import ConsentEvent, ConsentState, ConsentText, Purpose, Suppression
 
 Action = ConsentEvent.Action
@@ -28,6 +30,10 @@ Reason = Suppression.Reason
 PURPOSES = {Channel.SMS: (Purpose.QUOTE, Purpose.MARKETING), Channel.EMAIL: (Purpose.MARKETING,)}
 PENDING_FOR = timedelta(days=30)
 RESEND_AFTER = timedelta(hours=24)
+# The idempotency key of a tick's confirmation message is this and the event's id.
+CONFIRMATION_KEY = "confirm:"
+# Statuses of a confirmation that has, or may have, reached the person.
+LEFT = ("sending", "sent", "delivered", "unknown")
 # Where a ticked or unticked box can come from.
 ASKED_IN = (Source.CHAT, Source.WEBSITE_FORM, Source.SIGNUP_PAGE, Source.STAFF, Source.PAPER)
 SMS_STOPS = (Reason.SMS_STOP, Reason.SMS_21610)
@@ -83,6 +89,15 @@ def offers_sms_available():
     """Offers by text are shown and confirmed only once their texting registration is set up."""
     site = SiteSettings.load()
     return bool(site.marketing_sms_enabled and site.twilio_service_marketing)
+
+
+def offers_email_available():
+    """An offers box for email is shown only when its confirmation can be sent."""
+    if settings.PROVIDER_EMAIL == "fake":
+        return settings.FAKE_DELIVERS
+    site = SiteSettings.load()
+    sender = site.email_from_marketing or site.email_from_alerts
+    return bool(sender) and Secret.objects.filter(name=Secret.Name.POSTMARK_SERVER_TOKEN).exists()
 
 
 def _event(channel, address, purpose, action, source, *, contact=None, **fields):
@@ -225,6 +240,90 @@ def confirmation_failed(event_id):
     )
 
 
+def _confirmation_left(event_id, answered_at=None):
+    """Whether the confirmation of this tick was handed to the provider, and, for an answer we
+    know the time of, before that answer was written."""
+    message = apps.get_model("messaging", "Message")
+    key = f"{CONFIRMATION_KEY}{event_id}"
+    sent = message.objects.filter(idempotency_key=key, status__in=LEFT)
+    if answered_at:
+        sent = sent.filter(claimed_at__lte=answered_at)
+    return sent.exists()
+
+
+@transaction.atomic
+def confirm(channel, address, source, *, inbound=None, ip=None, user_agent=""):
+    """The second step of an offers tick: the person answered from that phone or mailbox.
+
+    Only a pending, unexpired wait whose confirmation went out counts. Returns the CONFIRMED event,
+    or None when there is nothing to confirm (so that a second click or YES does nothing).
+    """
+    address = _normalised(channel, address)
+    if address is None or (channel == Channel.SMS and not offers_sms_available()):
+        return None
+    lock_address(channel, address)
+    state = (
+        ConsentState.objects.select_for_update()
+        .filter(channel=channel, address=address, purpose=Purpose.MARKETING)
+        .first()
+    )
+    now = timezone.now()
+    if (
+        state is None
+        or state.status != Status.PENDING
+        or state.pending_expires_at <= now
+        or state.confirm_sent_at is None
+        # Still waiting in the queue: a YES now cannot be an answer to words never received.
+        or not _confirmation_left(state.last_event_id, getattr(inbound, "received_at", None))
+    ):
+        return None
+    stops = Suppression.objects.active(channel, address)
+    if stops.filter(scope=Scope.ALL).exists():
+        return None
+    # A fresh confirmation by email ends an earlier unsubscribe of the same mailbox.
+    for row in stops.filter(reason=Reason.EMAIL_UNSUBSCRIBE):
+        lift(row, Source.EMAIL_LINK, inbound=inbound)
+    if stops.exists():
+        return None
+    event = _event(
+        channel,
+        address,
+        Purpose.MARKETING,
+        Action.CONFIRMED,
+        source,
+        inbound_id=getattr(inbound, "pk", inbound),
+        ip=ip,
+        user_agent=(user_agent or "")[:500],
+    )
+    asked = state.last_event  # the tick this answers, not any typed in since
+    state.status = Status.CONFIRMED
+    state.pending_expires_at = None
+    state.last_event = event
+    state.save()
+    activity.log("consent.confirmed", obj=state, channel=channel)
+    signals.confirmed.send(ConsentState, event=event, asked=asked)
+    return event
+
+
+@transaction.atomic
+def confirmation_sent(event):
+    """Record that the confirmation for this tick is on its way. False if the wait is over."""
+    lock_address(event.channel, event.address)
+    waiting = ConsentState.objects.filter(
+        channel=event.channel,
+        address=event.address,
+        purpose=event.purpose,
+        status=Status.PENDING,
+        last_event=event,
+        confirm_sent_at=None,
+        pending_expires_at__gt=timezone.now(),
+    )
+    if not waiting.update(confirm_sent_at=timezone.now(), updated_at=timezone.now()):
+        return False
+    _event(event.channel, event.address, event.purpose, Action.CONFIRM_SENT, event.source)
+    return True
+
+
 @transaction.atomic
 def withdraw(
     channel,
@@ -293,6 +392,7 @@ def withdraw(
         reason=reason.value,
         scope=scope.value,
     )
+    signals.withdrawn.send(Suppression, suppression=suppression)
     return suppression
 
 
@@ -343,6 +443,7 @@ def lift(suppression, source, actor=None, note="", inbound=None):
         channel=channel,
         reason=suppression.reason,
     )
+    signals.lifted.send(Suppression, suppression=suppression)
     return suppression
 
 

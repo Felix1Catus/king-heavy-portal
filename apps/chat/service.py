@@ -34,8 +34,6 @@ from .actions import run_flow_action
 from .models import ActionRun, ChatMessage, ChatSession
 
 IDLE = timedelta(hours=24)
-# Offers boxes are not shown until their confirmation exists (stage d).
-BOXES = (ConsentText.Key.SMS_QUOTE,)
 TRACKING = (
     "utm_source",
     "utm_medium",
@@ -61,12 +59,22 @@ class Turn:
     token: str = ""  # set by `start` only: it is not stored and cannot be read again
 
 
+def boxes_shown():
+    """The quote box, and each offers box only while its confirmation can be sent."""
+    keys = [ConsentText.Key.SMS_QUOTE]
+    if consent.offers_sms_available():
+        keys.append(ConsentText.Key.SMS_MARKETING)
+    if consent.offers_email_available():
+        keys.append(ConsentText.Key.EMAIL_MARKETING)
+    return keys
+
+
 def catalog():
     """What the chat may offer today."""
     site = SiteSettings.load()
     machines = list(Equipment.objects.filter(active=True).prefetch_related("attachments"))
     boxes = []
-    for key in BOXES:
+    for key in boxes_shown():
         wording = (
             ConsentText.objects.filter(key=key, published_at__isnull=False)
             .order_by("-version")

@@ -1,0 +1,20 @@
+{% if original %}
+  {# This sits inside the admin's own form, so no form here: a browser drops a nested one. #}
+  {% url 'admin:messaging_inboundmessage_do' original.pk as act %}
+  <div class="flex flex-row flex-wrap gap-2 items-center mb-4">
+    {% if original.channel == "sms" %}
+      <a class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold" href="tel:{{ original.from_address }}">Call them</a>
+      <a class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold" href="sms:{{ original.from_address }}">Text them from your phone</a>
+    {% else %}
+      <a class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold" href="mailto:{{ original.from_address }}">Email them</a>
+    {% endif %}
+    <button type="submit" formaction="{{ act }}" formnovalidate name="do" value="done" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark as dealt with</button>
+    {% if perms.leads.add_lead %}
+      <button type="submit" formaction="{{ act }}" formnovalidate name="do" value="lead" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Make a lead</button>
+    {% endif %}
+    <button type="submit" formaction="{{ act }}" formnovalidate name="do" value="opted_out" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer text-red-600">Stop messaging them</button>
+    {% if original.review_due and original.review_result != "kept" and original.review_result != "opted_out" %}
+      <button type="submit" formaction="{{ act }}" formnovalidate name="do" value="kept" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">It is not a no</button>
+    {% endif %}
+  </div>
+{% endif %}

@@ -20,6 +20,7 @@ class Contact(models.Model):
         UPLOAD = "upload", "Spreadsheet upload"
         CHAT = "chat", "Website chat"
         WEBSITE_FORM = "website_form", "Website form"
+        SIGNUP_PAGE = "signup_page", "Sign-up page"
         MANUAL = "manual", "Added by hand"
 
     first_name = models.CharField(max_length=100, blank=True)

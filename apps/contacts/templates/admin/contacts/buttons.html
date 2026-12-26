@@ -6,6 +6,7 @@
         <a class="underline" href="{% url 'admin:contacts_contact_allow' original.pk %}">Lift Do not contact</a>
       {% endif %}
     {% else %}
+      <a class="underline font-semibold" href="{% url 'admin:contacts_contact_opt_in' original.pk %}">Record opt-in for offers</a>
       <a class="underline" href="{% url 'admin:contacts_contact_do_not_contact' %}?id={{ original.pk }}">Do not contact</a>
     {% endif %}
   </div>

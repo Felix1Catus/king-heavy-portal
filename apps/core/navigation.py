@@ -101,6 +101,8 @@ def _web_chat(request):
 
 def _campaigns(request):
     return [
+        _screen(request, "Campaigns", "send", "messaging.Campaign"),
+        _screen(request, "Replies", "forum", "messaging.InboundMessage"),
         _screen(request, "Contacts", "contacts", "contacts.Contact"),
         _screen(request, "Import contacts", "upload_file", "imports.ImportBatch", page="add"),
         _screen(
@@ -110,7 +112,20 @@ def _campaigns(request):
         _screen(request, "Groups", "groups", "contacts.Group"),
         _screen(request, "Message templates", "description", "messaging.Template"),
         _screen(request, "Do not contact", "block", "consent.Suppression"),
+        _signup_page(request),
     ]
+
+
+def _signup_page(request, hint=""):
+    """The public page where people ask for offers: its address goes on a QR code or in an email."""
+    if not _can(request, "messaging.Campaign"):
+        return None
+    return {
+        "title": "Offers sign-up page",
+        "icon": "qr_code_2",
+        "link": reverse("offers"),
+        "hint": hint,
+    }
 
 
 def _new_inspection(request, hint=""):
@@ -241,6 +256,16 @@ def _start_here(request, waiting):
             "action": "Open leads",
             "link": reverse("admin:leads_lead_changelist") + "?contacted=no",
         }
+    if _can(request, "messaging.InboundMessage"):
+        replies = apps.get_model("messaging.InboundMessage").objects.waiting().count()
+        if replies:
+            what = "1 reply is" if replies == 1 else f"{replies} replies are"
+            return {
+                "title": f"{what} waiting for an answer",
+                "text": "Somebody wrote back. Answer while they are still interested.",
+                "action": "Read replies",
+                "link": reverse("admin:messaging_inboundmessage_changelist") + "?todo=answer",
+            }
     if not _can(request, "contacts.Contact"):
         return None
     contacts = apps.get_model("contacts.Contact").objects.filter(merged_into=None)
@@ -300,6 +325,11 @@ def _gaps(request):
         gaps.append("The chat will not load on the website: add it to the sites that may show it.")
     if not row.privacy_url:
         gaps.append("Add the privacy policy address, which the chat links to.")
+    from apps.consent import signup  # it needs the apps loaded
+
+    for channel, needed in signup.missing().items():
+        what = "texts" if channel == "sms" else "emails"
+        gaps.append(f"Nobody can sign up for offer {what} yet: {'; '.join(needed)}.")
     return gaps
 
 
@@ -329,6 +359,10 @@ def home(request):
         ),
     ]
     campaigns = [
+        _screen(
+            request, "Campaigns", "send", "messaging.Campaign", "Send a text or an email offer"
+        ),
+        _screen(request, "Replies", "forum", "messaging.InboundMessage", "What people wrote back"),
         _screen(request, "Contacts", "contacts", "contacts.Contact", "Everyone we know"),
         _screen(
             request,
@@ -348,6 +382,7 @@ def home(request):
             "messaging.Template",
             "The wording of texts and emails",
         ),
+        _signup_page(request, "Put its address on a counter QR code"),
     ]
     returns = [
         _new_inspection(request, "For the driver, on a phone"),
@@ -385,7 +420,7 @@ def home(request):
                 "icon": "campaign",
                 "purpose": "Keep the contact list and write to customers who agreed to it.",
                 "actions": campaigns,
-                "coming": [("send", "Campaigns", "Send a text or an email to a group.")],
+                "coming": [],
             },
             {
                 "key": RETURNS,

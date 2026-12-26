@@ -8,6 +8,7 @@ from procrastinate.contrib.django import app
 
 from apps.core import jobs
 from apps.core.models import ActivityEvent
+from apps.messaging import marketing
 
 
 @app.task(name="tests.worker.hang_if_told")
@@ -40,3 +41,8 @@ def plain_defer_then_fail():
     with transaction.atomic():
         noop.defer(n=3)
         raise RuntimeError("roll back")
+
+
+# The worker reads the real clock; a campaign test must not depend on the time of day.
+if os.environ.get("OFFER_HOURS_OPEN"):
+    marketing.next_allowed = lambda channel, address, site, now: now

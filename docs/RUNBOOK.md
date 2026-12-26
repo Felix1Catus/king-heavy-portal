@@ -63,7 +63,7 @@ The home page lists what is still unset under "Still to set up". In order:
    for example `https://www.example.com,https://example.com`. Blank means the website cannot show
    the chat.
 5. Settings, "privacy policy address".
-6. The main alert number, then "Send test alert" (texts need Twilio, task B14, which is not built).
+6. The main alert number, then "Send test alert" (texts need the Twilio keys and Messaging Services; see "Texts, replies and provider reports").
 7. Publish the consent wording once the lawyer has approved it; without it the chat asks for none.
 8. On the website, before `</body>`, the call link and the script tag of `chat.md` section 6. Try it
    first on `/chat/test`.
@@ -323,8 +323,8 @@ dc up -d --wait db
 dc run --rm web python manage.py restore_check
 ```
 4. **Before the workers start:** `dc run --rm web python manage.py after_restore` pauses sending and
-   holds queued messages. That command comes with task B17: real sending must not be switched on before
-   it exists.
+   drops queued customer messages (they may have gone already). The first workers then read back what
+   Twilio and Postmark have. Unpause under Company settings once you have checked.
 5. `dc up -d`, then turn the timer on and take a base backup:
 ```bash
 sudo cp systemd/portal-backup.service systemd/portal-backup.timer /etc/systemd/system/
@@ -334,8 +334,49 @@ sudo systemctl start portal-backup.service
 The daily run prunes only the new name. After 30 days, delete the old name's files by hand, from the
 laptop: `gcloud storage rm --recursive "gs://$B/pg/portal"` (the old `BACKUP_SERVER`, never the new).
 
+## Texts, replies and provider reports
+Built and tested against stand-ins only; nothing has been tried with a real account. Before
+`PROVIDER_SMS=live`:
+1. Save under Provider keys: the Twilio account SID, API key SID, API key secret and auth token.
+2. Company settings: the two Messaging Service SIDs and the two sending numbers. Offers by text also
+   need "marketing texts switched on"; until then the sign-up page does not offer texts. Home, under
+   "Still to set up", names what is missing.
+3. In Twilio, on **both** Messaging Services: turn on Advanced Opt-Out, set the STOP, HELP and START
+   wording, remove YES from the opt-in words (the portal answers YES itself), and set the incoming
+   message webhook to `https://<portal>/hooks/twilio/inbound/` (POST). Delivery reports need no
+   setting: each message carries its own address.
+4. In Postmark, on both message streams, set the Delivery, Bounce, Spam complaint and Subscription
+   change webhook to `https://<user>:<password>@<portal>/anymail/postmark/tracking/`, and the inbound
+   webhook to the same with `/anymail/postmark/inbound/`. `<user>:<password>` is the content of the
+   `anymail_webhook_secret` file. Turn "include raw email" off.
+
+`PUBLIC_BASE_URL` must be exactly the address Twilio posts to, or every post is refused (403).
+
 ## ZIP codes
 The chat and the delivery zones use the Florida and Georgia ZIP codes of GeoNames (CC BY 4.0).
 Download `https://download.geonames.org/export/zip/US.zip`, unzip it, then
 `manage.py load_zips US.txt` (on the server: copy `US.txt` into the `web` container first). Loading a
 newer file again updates town names and keeps each ZIP's delivery zone.
+
+## Before the first offer email, and the sign-up page
+
+1. In Postmark, check the server has a **Broadcast** message stream and turn on the Delivery, Bounce,
+   Spam complaint and Subscription change webhooks for it, as for the other stream.
+2. In Company settings set the marketing sender email, the legal company name and the postal address.
+3. For replies to come into the portal, set the reply domain in Company settings, point its MX record
+   at Postmark's inbound server and give Postmark the inbound webhook address. Leave it empty and
+   replies go to the sender's own mailbox, where the portal cannot see them.
+4. Publish the offers wording: open it under Consent wording and press "Publish this wording". Then
+   print a QR code of
+   `https://<portal address>/offers` for the counter.
+5. Send a test campaign to the test list first. A test send carries no unsubscribe link; a real one does.
+
+## When somebody is left out of a campaign, or an offer does not go
+
+- The campaign's "Check and send" page lists who is left out and why.
+- "Sent a reply that may be asking us to stop": open the reply (Replies, filter "Is it a no?") and
+  press "It is not a no" or "Stop messaging them".
+- "Asked us to stop on another of their numbers": nothing to do; only they can start again.
+- "Waiting for sending hours": it goes by itself from the time shown.
+- In test mode only the test list receives anything, confirmations included. Add the number, then
+  record the opt-in again.

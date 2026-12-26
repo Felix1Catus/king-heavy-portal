@@ -1,6 +1,7 @@
 """The Leads tab. Everyone works leads; Managers and Admins export them; Admins delete them."""
 
 import functools
+from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -23,8 +24,12 @@ from unfold.contrib.import_export.forms import ExportForm
 from unfold.decorators import display
 from unfold.widgets import UnfoldAdminCheckboxSelectMultipleWidget
 
+from apps.consent import services as consent
+from apps.contacts.services import do_not_contact
 from apps.core import activity, normalize
 from apps.core.models import SiteSettings
+from apps.messaging import reports as campaign_reports
+from apps.messaging.inbound import replies_for
 
 from .alerts import send_test
 from .export import LeadResource
@@ -45,6 +50,29 @@ MARKS = (
     Lead.Status.CONVERTED,
     Lead.Status.LOST,
 )
+
+
+def _replies(lead):
+    """What this person has written back, by the lead's phone and email or its contact."""
+    addresses = [("sms", lead.phone), ("email", lead.email)]
+    return replies_for(addresses, contact=lead.contact)
+
+
+@transaction.atomic
+def stop_contacting(lead, actor):
+    """Opt out the lead's own phone and email, and its contact with all of theirs."""
+    if lead.contact:
+        do_not_contact(lead.contact, actor)
+    for channel, address in (("sms", lead.phone), ("email", lead.email)):
+        if address:
+            consent.withdraw(
+                channel,
+                address,
+                consent.Reason.DO_NOT_CONTACT,
+                consent.Scope.ALL,
+                consent.Source.STAFF,
+                actor=actor,
+            )
 
 
 def _office_time(view):
@@ -308,7 +336,29 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
 
     def get_urls(self):
         mark = self.admin_site.admin_view(self.mark_view)
-        return [path("<int:pk>/mark/", mark, name="leads_lead_mark"), *super().get_urls()]
+        stop = self.admin_site.admin_view(self.do_not_contact_view)
+        return [
+            path("<int:pk>/mark/", mark, name="leads_lead_mark"),
+            path("<int:pk>/do-not-contact/", stop, name="leads_lead_do_not_contact"),
+            *super().get_urls(),
+        ]
+
+    def do_not_contact_view(self, request, pk):
+        """Honour a "no" from the lead's page: GET asks, POST does it."""
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        lead = get_object_or_404(Lead, pk=pk)
+        if request.method == "POST":
+            stop_contacting(lead, request.user)
+            self.message_user(request, f"{lead} marked Do not contact.", messages.SUCCESS)
+            return redirect("admin:leads_lead_change", pk)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "Do not contact",
+            "opts": self.model._meta,
+            "lead": lead,
+        }
+        return TemplateResponse(request, "admin/leads/lead/do_not_contact.html", context)
 
     @transaction.atomic
     def mark_view(self, request, pk):
@@ -395,6 +445,7 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
             ],
             "boxes": [(event.text.get_key_display(), event) for event in boxes_for(lead).values()],
             "opt_outs": opt_outs_for(lead),
+            "replies": _replies(lead)[:50],
             "alerts": lead.alerts.order_by("ts", "pk"),
             "transcript": session.messages.order_by("n") if session else [],
         }
@@ -495,6 +546,14 @@ class SpendAdmin(ModelAdmin):
             "total": total,
             "may_add": self.has_add_permission(request),
         }
+        if request.user.has_perm("messaging.view_campaign"):
+            since = None
+            if period != "all":
+                since = timezone.now() - timedelta(days=int(period))
+            context["offers"], context["offers_total"] = campaign_reports.overview(
+                campaign_reports.started(since)
+            )
+            context["followed_days"] = campaign_reports.FOLLOWED_WITHIN.days
         return TemplateResponse(request, "admin/leads/spend/money.html", context)
 
 

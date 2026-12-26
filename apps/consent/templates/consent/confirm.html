@@ -1,0 +1,25 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Offers from King Heavy Equipment</title>
+<link rel="stylesheet" href="{% static 'consent/confirm.css' %}">
+</head>
+<body>
+<main>
+{% if outcome == "ask" %}
+<h1>Get offers from King Heavy Equipment?</h1>
+<p>Press the button and we will email you our news and offers. You can unsubscribe at any time.</p>
+<form method="post">{% csrf_token %}<button type="submit">Yes, send me offers</button></form>
+{% elif outcome == "confirmed" %}
+<h1>You're signed up</h1>
+<p>Thank you. You can unsubscribe at any time.</p>
+{% else %}
+<h1>This link no longer works</h1>
+<p>It may be too old. Nothing was changed, and you will not get offers from this link.</p>
+{% endif %}
+</main>
+</body>
+</html>

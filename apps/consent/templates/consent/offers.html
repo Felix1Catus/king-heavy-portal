@@ -1,0 +1,60 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offers from {{ company }}</title>
+<link rel="stylesheet" href="{% static 'consent/confirm.css' %}">
+{% if turnstile_key and not done %}<script src="{{ turnstile_js }}" async defer></script>{% endif %}
+</head>
+<body>
+<main>
+{% if done %}
+<h1>One more step</h1>
+{% if "sms" in done %}<p><strong>Check your phone.</strong> We will text you. Reply <strong>YES</strong> to start getting offers.</p>{% endif %}
+{% if "email" in done %}<p><strong>Check your email.</strong> Open our message and press the button to start getting offers.</p>{% endif %}
+<p>Nothing is sent if you already get our offers or were asked a moment ago. If you once texted STOP to us, text START to our number first.</p>
+<p><a href="{% url 'offers' %}">Sign up another person</a></p>
+{% elif not sms and not email %}
+<h1>Sign-up is not open yet</h1>
+<p>Please ask us at the counter or call us.</p>
+{% else %}
+<h1>Get offers from {{ company }}</h1>
+<p>News and deals on equipment rental. You can stop at any time.</p>
+{% if errors %}<ul class="errors" role="alert">{% for line in errors %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+<form method="post">
+{% csrf_token %}
+<label for="first_name">First name</label>
+<input id="first_name" name="first_name" autocomplete="given-name" maxlength="100" value="{{ values.first_name }}">
+<label for="last_name">Last name</label>
+<input id="last_name" name="last_name" autocomplete="family-name" maxlength="100" value="{{ values.last_name }}">
+{% if sms %}
+<fieldset>
+<legend>By text</legend>
+<label for="phone">Mobile number</label>
+<input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="40" value="{{ values.phone }}">
+<label class="box"><input type="checkbox" name="sms_box"{% if values.sms_box %} checked{% endif %}><span>{{ sms.body }}</span></label>
+<input type="hidden" name="sms_version" value="{{ sms.version }}">
+</fieldset>
+{% endif %}
+{% if email %}
+<fieldset>
+<legend>By email</legend>
+<label for="email">Email address</label>
+<input id="email" name="email" type="email" autocomplete="email" maxlength="100" value="{{ values.email }}">
+<label class="box"><input type="checkbox" name="email_box"{% if values.email_box %} checked{% endif %}><span>{{ email.body }}</span></label>
+<input type="hidden" name="email_version" value="{{ email.version }}">
+</fieldset>
+{% endif %}
+<div class="away" aria-hidden="true"><label>Leave empty <input name="{{ honeypot }}" tabindex="-1" autocomplete="off"></label></div>
+{% if turnstile_key %}<div class="cf-turnstile" data-sitekey="{{ turnstile_key }}" data-action="{{ turnstile_action }}"></div>{% endif %}
+<button type="submit">Sign me up</button>
+</form>
+{% endif %}
+<p class="small">
+{% if site.privacy_url %}<a href="{{ site.privacy_url }}">Privacy policy</a>{% endif %}
+{% if site.terms_url %}<a href="{{ site.terms_url }}">Texting terms</a>{% endif %}
+</p>
+</main>
+</body>
+</html>

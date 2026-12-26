@@ -1,0 +1,14 @@
+body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem 1rem; color: #1d1f21; }
+main { max-width: 30rem; margin: 0 auto; }
+button { font: inherit; font-weight: 600; padding: 0.75rem 1.25rem; border: 0; border-radius: 8px;
+  background: #f2a900; color: #1d1f21; cursor: pointer; }
+label { display: block; margin: 0.75rem 0 0.25rem; font-weight: 600; }
+input:not([type="checkbox"]):not([type="hidden"]) { font: inherit; width: 100%; box-sizing: border-box;
+  padding: 0.65rem; border: 1px solid #767676; border-radius: 8px; }
+fieldset { border: 1px solid #ccc; border-radius: 8px; margin: 1rem 0; padding: 0 1rem 1rem; }
+label.box { display: flex; gap: 0.75rem; align-items: flex-start; font-weight: 400; }
+label.box input { width: 1.4rem; height: 1.4rem; flex: none; }
+.errors { color: #a40000; font-weight: 600; }
+.away { position: absolute; left: -100rem; }
+.small { font-size: 0.875rem; }
+.small a { margin-right: 1rem; }

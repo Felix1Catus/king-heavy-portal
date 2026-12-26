@@ -5,6 +5,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import path
+from django.views.decorators.http import require_POST
 from django.views.generic import FormView
 from unfold.admin import ModelAdmin
 from unfold.views import UnfoldModelAdminViewMixin
@@ -24,6 +25,7 @@ class ConsentTextAdmin(ModelAdmin):
     list_filter = ("key",)
     list_select_related = ("published_by",)
     actions = ["publish_selected"]
+    change_form_before_template = "admin/consent/publish_button.html"
 
     def get_fields(self, request, obj=None):
         return (
@@ -52,6 +54,39 @@ class ConsentTextAdmin(ModelAdmin):
 
     def has_publish_permission(self, request):
         return _is_admin(request)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        context = {**(extra_context or {}), "can_publish": self.has_publish_permission(request)}
+        return super().change_view(request, object_id, form_url, context)
+
+    def get_urls(self):
+        return [
+            path(
+                "<int:pk>/publish/",
+                self.admin_site.admin_view(require_POST(self.publish_one)),
+                name="consent_consenttext_publish",
+            ),
+            *super().get_urls(),
+        ]
+
+    def publish_one(self, request, pk):
+        """The button on the wording's own page."""
+        if not self.has_publish_permission(request):
+            raise PermissionDenied
+        wording = get_object_or_404(ConsentText, pk=pk)
+        back = redirect("admin:consent_consenttext_change", pk)
+        # The button posts the page's form: words changed but not saved must not be dropped.
+        typed = request.POST.get("body")
+        if typed is not None and typed.replace("\r\n", "\n") != wording.body.replace("\r\n", "\n"):
+            self.message_user(request, "You changed the words. Press Save first.", messages.ERROR)
+            return back
+        try:
+            services.publish(wording, request.user)
+        except services.NotPublishable as error:
+            self.message_user(request, str(error), level=messages.ERROR)
+        else:
+            self.message_user(request, f"Published {wording}.")
+        return back
 
     @admin.action(description="Publish the selected wording", permissions=["publish"])
     def publish_selected(self, request, queryset):

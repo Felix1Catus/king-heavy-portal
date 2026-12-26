@@ -1,11 +1,14 @@
 """Finding contacts: the search box, the saved filter and who a group holds."""
 
 import re
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import django_filters
 from django.db.models import Exists, OuterRef, Q
 
 from apps.core import normalize
+from apps.core.models import SiteSettings
 
 from .models import Contact, ContactMethod
 
@@ -34,12 +37,18 @@ def search(queryset, term):
     return queryset.filter(pk__in=Contact.objects.filter(found | names).values("pk"))
 
 
+def _start_of(day):
+    """Midnight at the start of `day` on the company's clock, not the server's."""
+    zone = ZoneInfo(SiteSettings.load().business_tz)
+    return datetime.combine(day, time.min, tzinfo=zone)
+
+
 class ContactFilter(django_filters.FilterSet):
     q = django_filters.CharFilter(method="by_search", label="Search")
     source = django_filters.ChoiceFilter(choices=Contact.Source.choices)
     tag = django_filters.CharFilter(method="by_tag")
-    created_after = django_filters.DateFilter(field_name="created_at", lookup_expr="date__gte")
-    created_before = django_filters.DateFilter(field_name="created_at", lookup_expr="date__lte")
+    created_after = django_filters.DateFilter(method="by_first_day")
+    created_before = django_filters.DateFilter(method="by_last_day")
     has_phone = django_filters.BooleanFilter(method="by_kind")
     has_email = django_filters.BooleanFilter(method="by_kind")
 
@@ -52,6 +61,14 @@ class ContactFilter(django_filters.FilterSet):
 
     def by_tag(self, queryset, name, value):
         return queryset.filter(pk__in=Contact.objects.filter(tags__name__iexact=value).values("pk"))
+
+    def by_first_day(self, queryset, name, value):
+        return queryset.filter(created_at__gte=_start_of(value))
+
+    def by_last_day(self, queryset, name, value):
+        if value == date.max:
+            return queryset
+        return queryset.filter(created_at__lt=_start_of(value + timedelta(days=1)))
 
     def by_kind(self, queryset, name, value):
         kind = name.removeprefix("has_")

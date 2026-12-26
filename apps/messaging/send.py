@@ -5,6 +5,8 @@ provider, and records what happened.
 """
 
 import logging
+import time
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -15,7 +17,7 @@ from apps.core import jobs, normalize
 from apps.core.models import Channel, SiteSettings
 
 from . import gate, handlers, providers, signals
-from .models import Message
+from .models import Message, RateSlot
 from .providers.base import Outcome, SendResult
 from .segments import segments
 
@@ -37,6 +39,8 @@ def queue(
     system_key="",
     contact=None,
     chat_session=None,
+    from_address="",
+    campaign=None,
 ):
     """The Message for `key`. The first call makes it and its job; later ones change nothing.
 
@@ -56,10 +60,12 @@ def queue(
                 "system_key": system_key,
                 "contact": contact,
                 "chat_session": chat_session,
+                "from_address": from_address,
+                "campaign": campaign,
             },
         )
         if new:
-            _defer(message)
+            defer(message)
     return message
 
 
@@ -86,11 +92,12 @@ def refuse(channel, category, to, key, reason, *, contact=None, chat_session=Non
         },
     )
     if new:
-        _finish(message, Status.FAILED, reason)
+        finish(message, Status.FAILED, reason)
     return message
 
 
-def _defer(message, at=None):
+def defer(message, at=None):
+    """A job for this message, in the caller's transaction."""
     options = {
         "queue": "bulk" if message.category == Category.MARKETING else "alerts",
         "lock": f"message:{message.pk}",  # never two runs of one message at once
@@ -100,7 +107,8 @@ def _defer(message, at=None):
     jobs.defer(send_message, opts=options, message_id=message.pk)
 
 
-def _finish(message, status, reason=""):
+def finish(message, status, reason=""):
+    """The message's last word: written down, and everyone who follows it is told."""
     message.status, message.reason = status, reason[:60]
     message.save()
     signals.settled.send(Message, message=message)
@@ -109,6 +117,11 @@ def _finish(message, status, reason=""):
 @app.task(name="messaging.send_message", pass_context=True, retry=jobs.Ladder())
 def send_message(context, message_id):
     """Safe to run again: the message's status says what is left to do."""
+    waiting = Message.objects.filter(
+        pk=message_id, category=Category.MARKETING, status=Status.QUEUED
+    )
+    if channel := waiting.values_list("channel", flat=True).first():
+        pace(channel)  # before the claim, so that the gate decides after the wait
     last_job_try = context.job.attempts >= len(jobs.Ladder.DELAYS)
     message = _claim(message_id)
     if message is None:
@@ -124,6 +137,26 @@ def send_message(context, message_id):
         handlers.on_status(event)
 
 
+LONGEST_WAIT = 10  # seconds: a slot further off than this means the clock moved
+
+
+def pace(channel):
+    """Take the channel's next slot, then wait for it: bulk sending at the set rate."""
+    site = SiteSettings.load()
+    rate = site.sms_per_second if channel == Channel.SMS else site.email_per_second
+    with transaction.atomic(durable=True):
+        RateSlot.objects.get_or_create(channel=channel, defaults={"next_at": timezone.now()})
+        row = RateSlot.objects.select_for_update().get(channel=channel)
+        now = timezone.now()
+        slot = max(row.next_at, now)
+        if slot - now > timedelta(seconds=LONGEST_WAIT):
+            slot = now
+        row.next_at = slot + timedelta(seconds=1 / rate)
+        row.save()
+    if slot > now:
+        time.sleep((slot - now).total_seconds())
+
+
 def _claim(message_id):
     """Mark the message as sending and return it, or None when it is not to be sent now."""
     with transaction.atomic(durable=True):
@@ -132,22 +165,23 @@ def _claim(message_id):
             return None
         if m.status == Status.SENDING:  # an earlier run died during the call
             if m.category != Category.STAFF:
-                return _finish(m, Status.UNKNOWN, "interrupted")
+                return finish(m, Status.UNKNOWN, "interrupted")
         elif m.status != Status.QUEUED:
             return None
         if m.attempts >= MAX_ATTEMPTS:
-            return _finish(m, Status.FAILED, "gave_up")
-        if m.category == Category.VISITOR:  # two workers must not both take the last of the hour
-            consent.lock_address(m.channel, "visitor-cap")
+            return finish(m, Status.FAILED, "gave_up")
+        # Two workers must not both take the last of the hour.
+        if m.category in (Category.VISITOR, Category.CONFIRMATION):
+            consent.lock_address(m.channel, f"{m.category}-cap")
         consent.lock_address(m.channel, m.to_address)  # an opt-out and a send never cross
         now = timezone.now()
         decision = gate.check(m, SiteSettings.load(), now)
         if isinstance(decision, gate.Block):
-            return _finish(m, Status.BLOCKED, decision.why)
+            return finish(m, Status.BLOCKED, decision.why)
         if isinstance(decision, gate.Defer):
             m.status, m.not_before = Status.QUEUED, decision.until
             m.save()
-            _defer(m, decision.until)
+            defer(m, decision.until)
             return None
         m.status, m.claimed_at, m.attempts = Status.SENDING, now, m.attempts + 1
         m.save()
@@ -169,18 +203,18 @@ def _record(message_id, result, last_job_try):
     )
     if again:
         if m.attempts >= MAX_ATTEMPTS or last_job_try:
-            _finish(m, Status.FAILED, result.code or "gave_up")
+            finish(m, Status.FAILED, result.code or "gave_up")
             return False
         m.status, m.reason = Status.QUEUED, result.code[:60]
         m.save()
         return True
     if result.outcome == Outcome.ACCEPTED:
         m.sent_at = timezone.now()
-        _finish(m, Status.SENT)
+        finish(m, Status.SENT)
     elif result.outcome == Outcome.REJECTED:
-        _finish(m, Status.FAILED, result.code)
+        finish(m, Status.FAILED, result.code)
         if result.code == handlers.STOPPED_BY_CARRIER:
             handlers.opt_out(m, consent.Reason.SMS_21610)
     else:
-        _finish(m, Status.UNKNOWN, result.code)
+        finish(m, Status.UNKNOWN, result.code)
     return False

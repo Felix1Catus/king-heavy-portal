@@ -28,7 +28,7 @@ from apps.imports.models import ImportBatch
 from apps.inspections import services
 from apps.inspections.models import AttachmentUnit, Inspection, Unit
 from apps.leads.models import Alert, Lead, Spend
-from apps.messaging.models import Template
+from apps.messaging.models import Campaign, InboundMessage, Template
 from tests.conftest import enrol, jpeg
 
 ROLES = ("anonymous", "Staff", "Manager", "Admin", "owner")
@@ -92,6 +92,15 @@ ROWS = {
     "flows:test_event": ("/portal/flows/{flow}/test/event", EDITORS_POST),
     # Google Ads: a POST only, checked by the key in its body
     "hooks:google_ads_lead_form": ("/hooks/google-ads/lead-form/", ("405",) * 5),
+    # the providers' webhooks: a POST only, checked by signature or secret
+    "twilio_inbound": ("/hooks/twilio/inbound/", ("405",) * 5),
+    "twilio_status": ("/hooks/twilio/status/", ("405",) * 5),
+    "postmark_tracking": ("/anymail/postmark/tracking/", ("403",) * 5),
+    "postmark_inbound": ("/anymail/postmark/inbound/", ("403",) * 5),
+    # the confirm link of an offers email: whoever holds it
+    "consent:confirm": ("/c/nokey", EVERYONE),
+    # the public sign-up page for offers
+    "offers": ("/offers", EVERYONE),
     # ours: a POST only
     "skip_authenticator": ("/accounts/2fa/skip/", ("login", "405", "405", "405", "405")),
     # allauth
@@ -230,6 +239,27 @@ ROWS = {
         view=MANAGERS, add=ADMINS, delete=NOBODY,
     ),
     "admin:consent_suppression_lift": ("/admin/consent/suppression/{suppression}/lift/", ADMINS),
+    "admin:consent_consenttext_publish": (  # a POST only
+        "/admin/consent/consenttext/{wording}/publish/", ("login", "405", "405", "405", "405"),
+    ),
+    # replies: read only, everyone who works leads
+    **admin_model(
+        "messaging/inboundmessage", "messaging_inboundmessage", "{reply}",
+        view=SIGNED_IN, add=NOBODY, delete=NOBODY,
+    ),
+    **admin_model(
+        "messaging/campaign", "messaging_campaign", "{campaign}",
+        view=MANAGERS, add=MANAGERS, delete=MANAGERS,
+    ),
+    "admin:messaging_campaign_review": ("/admin/messaging/campaign/{campaign}/review/", MANAGERS),
+    "admin:messaging_campaign_export": ("/admin/messaging/campaign/{campaign}/export/", MANAGERS),
+    "admin:contacts_contact_opt_in": ("/admin/contacts/contact/{contact}/opt-in/", SIGNED_IN),
+    "admin:messaging_campaign_do": (  # a POST only
+        "/admin/messaging/campaign/{campaign}/do/", ("login", "405", "405", "405", "405"),
+    ),
+    "admin:messaging_inboundmessage_do": (  # a POST only
+        "/admin/messaging/inboundmessage/{reply}/do/", ("login", "405", "405", "405", "405"),
+    ),
     # imports: whoever may import
     **admin_model(
         "imports/importbatch", "imports_importbatch", "{batch}",
@@ -253,6 +283,9 @@ ROWS = {
     "admin:leads_lead_export": ("/admin/leads/lead/export/", MANAGERS),
     "admin:leads_lead_mark": (  # a POST only
         "/admin/leads/lead/{lead}/mark/", ("login", "405", "405", "405", "405"),
+    ),
+    "admin:leads_lead_do_not_contact": (
+        "/admin/leads/lead/{lead}/do-not-contact/", SIGNED_IN,
     ),
     "admin:imports_importbatch_towbook": ("/admin/imports/importbatch/towbook/", MANAGERS),
     # equipment returns: the driver's pages. {inspection} is someone else's unfinished one.
@@ -350,6 +383,7 @@ def things(clean_queue, make_user):
         "other_contact": Contact.objects.create(first_name="Bo").pk,
         "contact_group": ContactGroup.objects.create(name="Best").pk,
         "tag": contact.tags.get().pk,
+        "reply": InboundMessage.objects.create(channel="sms", from_address="+19045550101").pk,
         "lead": Lead.objects.create(phone="+19045550100").pk,
         "alert": Alert.objects.create(kind="test", channel="email", dedupe_key="k").pk,
         "spend": Spend.objects.create(channel="other", amount=1).pk,
@@ -361,6 +395,7 @@ def things(clean_queue, make_user):
         "template": Template.objects.create(
             name="Offer", channel="sms", category="marketing", body="Hi"
         ).pk,
+        "campaign": Campaign.objects.create(name="Offer", channel="sms", body="Hi").pk,
         "user": target.pk,
         "user_type": ContentType.objects.get_for_model(target).pk,
         "group": Group.objects.get(name="Staff").pk,

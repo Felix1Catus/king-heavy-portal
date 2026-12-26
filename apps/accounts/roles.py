@@ -24,6 +24,7 @@ _MANAGER = [
     "accounts.publish_flow",
     # Their own marketing templates; the admin keeps the system and visitor ones for Admins.
     *_model("messaging.template", "view", "add", "change", "delete"),
+    *_model("messaging.campaign", "view", "add", "change", "delete"),
 ]
 
 
@@ -77,6 +78,9 @@ _LEADS = [
     *_model("leads.alert", "view"),  # how each alert to the team went
 ]
 
+# Everyone reads replies and may answer a "no"; nobody edits one.
+_REPLIES = _model("messaging.inboundmessage", "view")
+
 # What leads cost and bring in is for Managers and Admins.
 _MONEY = [*_model("leads.spend", "view", "add", "change", "delete")]
 
@@ -100,11 +104,20 @@ PERMISSIONS = {
         *_model("contacts.contact", "delete"),
         *_CONSENT_KEPT,
         *_LEADS,
+        *_REPLIES,
         *_model("leads.lead", "delete"),
         *_MONEY,
     ],
-    MANAGER: [*_MANAGER, *_INSPECTIONS, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS, *_MONEY],
-    STAFF: [*_INSPECTIONS, *_CONTACTS_SEEN, *_LEADS],
+    MANAGER: [
+        *_MANAGER,
+        *_INSPECTIONS,
+        *_CONTACTS_KEPT,
+        *_CONSENT_SEEN,
+        *_LEADS,
+        *_REPLIES,
+        *_MONEY,
+    ],
+    STAFF: [*_INSPECTIONS, *_CONTACTS_SEEN, *_LEADS, *_REPLIES],
     DRIVER: _FILL_IN,
 }
 

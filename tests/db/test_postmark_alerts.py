@@ -19,7 +19,11 @@ pytestmark = pytest.mark.django_db
 
 def mail(category="staff"):
     return SimpleNamespace(
-        category=category, subject="New lead", body="Call them.", to_address="team@example.com"
+        pk=1,
+        category=category,
+        subject="New lead",
+        body="Call them.",
+        to_address="team@example.com",
     )
 
 
@@ -52,7 +56,7 @@ def test_live_email_goes_through_postmark(ready, mailoutbox):
     ]
 
 
-@pytest.mark.parametrize("category", ["marketing", "confirmation"])
+@pytest.mark.parametrize("category", ["marketing"])
 def test_only_our_own_messages_go(category, ready, mailoutbox):
     assert providers.get("email").send(mail(category)).code == "not_configured"
     assert mailoutbox == []

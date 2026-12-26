@@ -1,0 +1,39 @@
+<h2 class="font-semibold mt-6 mb-2">Results</h2>
+<div class="money mb-4">
+  <dl class="money-tiles">
+    <div><dt>Replied</dt><dd>{{ report.replied }} of {{ report.in_set }}{% if report.rate is not None %} <small>{{ report.rate }}%</small>{% endif %}</dd></div>
+    <div><dt>Leads</dt><dd>{{ report.leads }}</dd></div>
+    <div><dt>Rentals</dt><dd>{{ report.rentals }}</dd></div>
+    <div><dt>Rental money</dt><dd>${{ report.money|floatformat:"0g" }}</dd></div>
+    <div><dt>Opted out</dt><dd>{{ report.opted_out }}</dd></div>
+    {% if campaign.channel == "sms" and report.cost is not None %}<div><dt>Text cost (estimate)</dt><dd>${{ report.cost|floatformat:2 }}</dd></div>{% endif %}
+  </dl>
+  <div class="money-table">
+    <table>
+      <thead><tr><th scope="col">In the set</th><th scope="col">Left out</th><th scope="col">Waiting</th><th scope="col">Sent</th><th scope="col">Delivered</th><th scope="col">Failed</th><th scope="col">Bounced</th><th scope="col">Unknown</th></tr></thead>
+      <tbody><tr><td>{{ report.in_set }}</td><td>{{ report.left_out }}</td><td>{{ report.waiting }}</td><td>{{ report.sent }}</td><td>{{ report.delivered }}</td><td>{{ report.failed }}</td><td>{{ report.bounced }}</td><td>{{ report.unknown }}</td></tr></tbody>
+    </table>
+  </div>
+  {% if report.no_amount %}<p class="money-warning">{{ report.no_amount }} rental{{ report.no_amount|pluralize }} without an amount, so the money is too low. Open the lead and type it in.</p>{% endif %}
+  <p class="money-note">"In the set" is every number or address chosen, including those left out. A STOP, an automatic reply or a reply you marked "Stop messaging them" is not counted as a reply.{% if report.rate_delivered is not None %} Of those it was delivered to, {{ report.rate_delivered }}% replied.{% endif %} Leads, rentals and money are what arrived from those people within {{ window }} days after the message reached them, matched by phone or email. It does not prove the message caused them.</p>
+</div>
+<p class="mb-4">
+  <a class="text-primary-600 me-4" href="{% url 'admin:messaging_inboundmessage_changelist' %}?campaign={{ campaign.pk }}">Read the replies</a>
+  {% if may_export %}<a class="text-primary-600" href="{% url 'admin:messaging_campaign_export' campaign.pk %}">Download every line (CSV)</a>{% endif %}
+</p>
+{% if did %}
+  <h2 class="font-semibold mt-6 mb-2">Who did something</h2>
+  <div class="money mb-4"><div class="money-table"><table>
+    <thead><tr><th scope="col">Who</th><th scope="col">Replied</th><th scope="col">Leads</th><th scope="col">Rentals</th><th scope="col">Money</th></tr></thead>
+    <tbody>
+      {% for row in did %}
+        <tr>
+          <th scope="row"><a class="text-primary-600" href="{% url 'admin:contacts_contact_change' row.recipient.contact_id %}">{{ row.recipient.contact }}</a><br><small>{{ row.recipient.address }}</small></th>
+          <td>{% if row.reply %}<a class="underline" href="{% url 'admin:messaging_inboundmessage_change' row.reply.pk %}">{{ row.reply.body|default:row.reply.subject|truncatechars:60 }}</a>{% elif row.recipient.opted_out_at %}Opted out{% else %}No{% endif %}</td>
+          <td>{{ row.leads }}</td><td>{{ row.rentals }}</td><td>${{ row.money|floatformat:"0g" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table></div></div>
+  {% if more %}<p class="mb-4">And {{ more }} more, in the download.</p>{% endif %}
+{% endif %}
