@@ -1,0 +1,5 @@
+<div id="screen" data-expired>
+<div class="bot bubble" role="alert">{{ title }}</div>
+{% if office %}<a class="choice call" href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a>{% endif %}
+{% if again %}<button type="button" class="primary" data-restart>Start again</button>{% endif %}
+</div>

@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 from django.core.cache import cache
@@ -6,6 +7,14 @@ from django.test import Client
 
 from apps.accounts.models import User
 from tests.conftest import enrol
+
+
+def pytest_collection_modifyitems(items):
+    """Every browser test starts with the rows the migrations seed, whatever ran before it."""
+    here = Path(__file__).parent
+    for item in items:
+        if item.path.parent == here:
+            item.add_marker(pytest.mark.django_db(transaction=True, serialized_rollback=True))
 
 
 @pytest.fixture(scope="session")

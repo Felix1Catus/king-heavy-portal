@@ -25,5 +25,7 @@ urlpatterns = [
     path("accounts/2fa/skip/", accounts.skip_authenticator, name="skip_authenticator"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
+    path("chat/", include("apps.chat.urls")),
+    path("hooks/", include("apps.leads.urls")),
     path("inspect/", include("apps.inspections.urls")),
 ]

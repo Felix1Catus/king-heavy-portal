@@ -20,6 +20,9 @@ FIELDS = (
     "operator",
     "delivery",
     "lead_link",
+    "email",
+    "notes",
+    "source",
 )
 _FIELD = re.compile(r"\{([a-z_]+)(?:\|([^{}|]*))?\}")
 

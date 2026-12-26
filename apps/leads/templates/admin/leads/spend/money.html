@@ -1,0 +1,53 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div class="money">
+  <nav class="money-periods" aria-label="Period">
+    {% for value, label in periods %}
+      <a href="?days={{ value }}"{% if value == period %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    {% if may_add %}<a class="money-add" href="{% url 'admin:leads_spend_add' %}">Add spend</a>{% endif %}
+  </nav>
+
+  <dl class="money-tiles">
+    <div><dt>Spent</dt><dd>${{ total.spend|floatformat:"0g" }}</dd></div>
+    <div><dt>Money back</dt><dd>${{ total.back|floatformat:"0g" }}</dd></div>
+    <div><dt>Back per $1 spent</dt><dd>{% if total.per_dollar is not None %}${{ total.per_dollar|floatformat:2 }}{% else %}&ndash;{% endif %}</dd></div>
+    <div><dt>Leads</dt><dd>{{ total.leads }}</dd></div>
+    <div><dt>Responded</dt><dd>{{ total.responded }}</dd></div>
+    <div><dt>Converted</dt><dd>{{ total.converted }}{% if total.rate is not None %} <small>{{ total.rate }}%</small>{% endif %}</dd></div>
+  </dl>
+
+  {% if total.no_amount %}
+    <p class="money-warning">{{ total.no_amount }} converted lead{{ total.no_amount|pluralize }} without a rental amount, so the money back is too low. Open the lead and type it in.</p>
+  {% endif %}
+
+  <div class="money-table">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Channel</th><th scope="col">Spent</th><th scope="col">Money back</th>
+          <th scope="col">Leads</th><th scope="col">Responded</th><th scope="col">Converted</th>
+          <th scope="col">Quoted</th><th scope="col">Pending</th><th scope="col">Inquiring only</th><th scope="col">Lost</th>
+          <th scope="col">Cost per rental</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>
+            <th scope="row">{{ row.title }}</th>
+            <td>${{ row.spend|floatformat:"0g" }}</td><td>${{ row.back|floatformat:"0g" }}</td>
+            <td>{{ row.leads }}</td><td>{{ row.responded }}</td><td>{{ row.converted }}</td>
+            <td>{{ row.quoted }}</td><td>{{ row.pending }}</td><td>{{ row.inquiring }}</td><td>{{ row.lost }}</td>
+            <td>{% if row.cost_each is not None %}${{ row.cost_each|floatformat:"0g" }}{% else %}&ndash;{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="11">No leads or spend in this period.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <p class="money-note">Leads count by the day they arrived and spend by the day it was paid. Money back is the rental amount typed on converted leads; it is not checked against payments.</p>
+</div>
+{% endblock %}

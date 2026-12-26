@@ -70,6 +70,12 @@ class SiteSettings(models.Model):
     )
     partial_lead_minutes = _count("minutes before an unfinished chat alerts", 10, minimum=1)
     alert_bundle_over_per_hour = _count("bundle alerts over this many an hour", 20, minimum=1)
+    follow_up_reminder_minutes = models.PositiveSmallIntegerField(
+        "minutes before an uncontacted lead alerts again",
+        default=30,
+        db_default=30,
+        help_text="Sent once, during business hours. 0 switches it off.",
+    )
     visitor_per_address_day = _count("visitor messages per address per day", 2)
     visitor_per_hour = _count("visitor messages per hour", 30)
 
@@ -192,6 +198,7 @@ class Secret(models.Model):
         TWILIO_AUTH_TOKEN = "twilio_auth_token", "Twilio auth token"
         POSTMARK_SERVER_TOKEN = "postmark_server_token", "Postmark server token"
         TURNSTILE_SECRET = "turnstile_secret", "Turnstile secret key"
+        GOOGLE_ADS_KEY = "google_ads_key", "Google Ads lead form key"
         INTAKE_HMAC = "intake_hmac", "Website form signing key"
         INTAKE_HMAC_PREVIOUS = "intake_hmac_previous", "Website form signing key, previous"
 

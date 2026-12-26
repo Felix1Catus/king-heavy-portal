@@ -85,7 +85,7 @@ class ShownValuesForm(forms.ModelForm):
     @staticmethod
     def _as_compared(name, value):
         """A value as posted or as stored, in one shape."""
-        return _lines(str(value or "")).strip()
+        return _lines(str("" if value is None else value)).strip()
 
 
 class ContactForm(ShownValuesForm):
