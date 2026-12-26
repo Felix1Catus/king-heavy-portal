@@ -681,9 +681,9 @@ D-155), in `apps/inspections`. The office reads the records under "Equipment ret
 loader), `tests/db/test_roles.py` (a row for every new address), `tests/browser/test_inspection_screens.py`
 (a return on a phone-sized screen, and photos and answers on a bad connection).
 
-**Full run (2026-12-25, local):** 1,271 non-browser tests passed, 2 skipped; 23 browser tests passed
-on Chromium; `ruff`, `lint-imports`, `makemigrations --check`, `check --deploy` and `pip-audit`
-(one advisory passed over, D-154) clean.
+**Full run (2026-12-26, local, with the Towbook import merged in):** 1,456 non-browser tests passed,
+2 skipped; 29 browser tests passed on Chromium; `ruff`, `lint-imports`, `makemigrations --check`,
+`lintmigrations` and `check --deploy` clean; `pip-audit` clean but for one advisory passed over (D-154).
 
 **Reviewed** by separate readers before the pull request: what they found was reproduced, fixed and
 covered by tests.
