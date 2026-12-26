@@ -11,7 +11,7 @@ from unfold.widgets import UnfoldAdminCheckboxSelectMultipleWidget
 
 from .forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 from .models import User
-from .roles import ROLE_NAMES
+from .roles import ROLE_NAMES, STAFF_ROLES
 
 OWNER_ONLY_FIELDS = ("is_superuser", "user_permissions")
 
@@ -95,9 +95,9 @@ class UserAdmin(DjangoUserAdmin, ModelAdmin):
 
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
-        # Who may open the staff screens follows from the role.
+        # Who may open the staff screens follows from the role. A driver may not.
         user = form.instance
-        is_staff = user.is_superuser or user.groups.filter(name__in=ROLE_NAMES).exists()
+        is_staff = user.is_superuser or user.groups.filter(name__in=STAFF_ROLES).exists()
         if user.is_staff != is_staff:
             user.is_staff = is_staff
             user.save(update_fields=["is_staff"])

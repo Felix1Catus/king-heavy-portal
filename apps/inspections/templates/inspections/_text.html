@@ -1,0 +1,6 @@
+<div class="field">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}
+  {{ field }}
+  {% include "inspections/_errors.html" %}
+</div>

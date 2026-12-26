@@ -1,4 +1,5 @@
-"""The three roles of the implementation plan, as Django groups (backend.md sections 2 and 7).
+"""The three staff roles of the implementation plan, and Driver, as Django groups (backend.md
+sections 2 and 7).
 
 Each later task that adds a model adds that model's permissions here. `disable_test_mode` is never
 listed: only the owner, a superuser, turns test mode off or changes the test list.
@@ -7,8 +8,9 @@ listed: only the owner, a superuser, turns test mode off or changes the test lis
 from django.contrib.auth.models import Group, Permission
 from django.db.models import Q
 
-ADMIN, MANAGER, STAFF = "Admin", "Manager", "Staff"
-ROLE_NAMES = (ADMIN, MANAGER, STAFF)
+ADMIN, MANAGER, STAFF, DRIVER = "Admin", "Manager", "Staff", "Driver"
+STAFF_ROLES = (ADMIN, MANAGER, STAFF)  # these open the staff screens
+ROLE_NAMES = (*STAFF_ROLES, DRIVER)
 
 
 def _model(label, *actions):
@@ -60,6 +62,14 @@ _CONSENT_KEPT = [
     *_model("consent.suppression", "view", "add"),
 ]
 
+# A driver fills in return inspections and sees only their own. Staff see them all.
+_FILL_IN = ["inspections.add_inspection"]
+_INSPECTIONS = [*_FILL_IN, "inspections.view_inspection"]
+_REGISTERS = [
+    *_model("inspections.unit", "view", "add", "change"),
+    *_model("inspections.attachmentunit", "view", "add", "change"),
+]
+
 # Everyone works leads; only an Admin deletes one.
 _LEADS = [
     *_model("leads.lead", "view", "add", "change"),
@@ -84,6 +94,8 @@ PERMISSIONS = {
         "auditlog.view_logentry",
         "procrastinate.view_procrastinatejob",
         *_CATALOG,
+        *_INSPECTIONS,
+        *_REGISTERS,
         *_CONTACTS_KEPT,
         *_model("contacts.contact", "delete"),
         *_CONSENT_KEPT,
@@ -91,8 +103,9 @@ PERMISSIONS = {
         *_model("leads.lead", "delete"),
         *_MONEY,
     ],
-    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS, *_MONEY],
-    STAFF: [*_CONTACTS_SEEN, *_LEADS],
+    MANAGER: [*_MANAGER, *_INSPECTIONS, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS, *_MONEY],
+    STAFF: [*_INSPECTIONS, *_CONTACTS_SEEN, *_LEADS],
+    DRIVER: _FILL_IN,
 }
 
 

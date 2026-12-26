@@ -1,6 +1,7 @@
 """Shared fixtures: the job queue, and signed-in users."""
 
 import time
+from io import BytesIO
 from unittest import mock
 
 import pytest
@@ -12,7 +13,9 @@ from allauth.mfa.totp.internal.auth import (
     hotp_value,
 )
 from django.contrib.auth.models import Group
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
+from PIL import Image
 from procrastinate.contrib.django import app
 
 from apps.accounts.models import User
@@ -62,13 +65,13 @@ PASSWORD = "correct-horse-battery-staple"
 
 @pytest.fixture
 def make_user(db):
-    """make_user("owner" | "Admin" | "Manager" | "Staff") with password PASSWORD."""
+    """make_user("owner" | "Admin" | "Manager" | "Staff" | "Driver") with password PASSWORD."""
 
     def make(role, email=None):
         email = email or f"{role.lower()}@example.com"
         if role == "owner":
             return User.objects.create_superuser(email, PASSWORD)
-        user = User.objects.create_user(email, PASSWORD, is_staff=True)
+        user = User.objects.create_user(email, PASSWORD, is_staff=role != "Driver")
         user.groups.add(Group.objects.get(name=role))
         return user
 
@@ -98,3 +101,10 @@ def sign_in(client, make_user):
         return user
 
     return sign
+
+
+def jpeg(width=40, height=30, *, name="photo.jpg", kind="JPEG", **options):
+    """A small real picture, as an upload."""
+    out = BytesIO()
+    Image.new("RGB", (width, height), "orange").save(out, kind, **options)
+    return SimpleUploadedFile(name, out.getvalue(), content_type="image/jpeg")

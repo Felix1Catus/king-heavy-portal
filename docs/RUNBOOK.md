@@ -103,6 +103,19 @@ tag "Practice data".
 To turn it off again, set `fake` and restart. If Towbook asks for a captcha or a second code, or
 answers in a new shape, the page says so: upload an export file instead.
 
+## Equipment return inspections
+- A driver's account is made under Users with the role **Driver** and no other. They sign in at the
+  same address and land on the equipment returns pages. They are not asked for a second factor.
+- The machines and attachments are typed under "Machine register" and "Attachment register", or
+  loaded from a CSV file with the columns `kind,number,model,serial` (kind: `machine` or
+  `attachment`; number: the one on the sticker; model: the catalog code, may be empty for an
+  attachment). The file holds business data: keep it out of the repository. On the server, with
+  `dc` as under "Restore drill":
+  `dc run --rm -T web python manage.py load_register /dev/stdin < register.csv`
+- Loading again updates what changed and removes nothing. Take a sold or retired unit out of use
+  with its "active" box.
+- Photos are files in the `media` volume, not in the database dump.
+
 ## Tests and checks (what CI runs)
 ```bash
 export DATABASE_URL=postgresql://portal:dev@127.0.0.1:5432/portal

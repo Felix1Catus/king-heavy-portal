@@ -1,8 +1,8 @@
 """How the signed-in portal is arranged: the sidebar, the home page and the trail above each page.
 
-Two main parts, web chat and campaigns, then settings. Every screen belongs to one of them, and each
-link shows only to someone whose model admin would let them open it. The sidebar keeps what is used
-less in closed groups.
+Web chat, campaigns and equipment returns, then settings. Every screen belongs to one of them, and
+each link shows only to someone whose model admin would let them open it. The sidebar keeps what is
+used less in closed groups.
 """
 
 from django.apps import apps
@@ -11,7 +11,13 @@ from django.contrib import admin
 from django.urls import reverse
 
 WEB_CHAT, CAMPAIGNS, SETTINGS = "web-chat", "campaigns", "settings"
-SECTIONS = {WEB_CHAT: "Web chat", CAMPAIGNS: "SMS & email campaigns", SETTINGS: "Settings"}
+RETURNS = "returns"
+SECTIONS = {
+    WEB_CHAT: "Web chat",
+    CAMPAIGNS: "SMS & email campaigns",
+    RETURNS: "Equipment returns",
+    SETTINGS: "Settings",
+}
 
 # Which section each model's screens belong to. A model not named here is under Settings.
 CAMPAIGN_APPS = {"contacts", "taggit", "imports", "consent", "messaging"}
@@ -19,6 +25,8 @@ WEB_CHAT_APPS = {"catalog", "leads"}
 
 
 def section_of(opts):
+    if opts.app_label == "inspections":
+        return RETURNS
     if opts.app_label in CAMPAIGN_APPS:
         return CAMPAIGNS
     return WEB_CHAT if opts.app_label in WEB_CHAT_APPS else SETTINGS
@@ -93,6 +101,23 @@ def _campaigns(request):
     ]
 
 
+def _new_inspection(request, hint=""):
+    """The driver's own form, which is not an admin screen."""
+    if not request.user.has_perm("inspections.add_inspection"):
+        return None
+    link = reverse("inspections:new")
+    return {"title": "New return inspection", "icon": "fact_check", "link": link, "hint": hint}
+
+
+def _returns(request):
+    return [
+        _new_inspection(request),
+        _screen(request, "Return inspections", "assignment_return", "inspections.Inspection"),
+        _screen(request, "Machine register", "tag", "inspections.Unit"),
+        _screen(request, "Attachment register", "hardware", "inspections.AttachmentUnit"),
+    ]
+
+
 def _records(request):
     """Looked at now and then."""
     return [
@@ -137,6 +162,7 @@ def sidebar(request):
         {"items": [{"title": "Home", "icon": "home", "link": home}]},
         _group(SECTIONS[WEB_CHAT], _web_chat(request)),
         _group(SECTIONS[CAMPAIGNS], _campaigns(request)),
+        _group(SECTIONS[RETURNS], _returns(request)),
         _group("Consent & records", _records(request), closed=True),
         _group(SECTIONS[SETTINGS], _setup(request), closed=True),
         _group("Advanced", _technical(request), closed=True),
@@ -310,6 +336,19 @@ def home(request):
             "The wording of texts and emails",
         ),
     ]
+    returns = [
+        _new_inspection(request, "For the driver, on a phone"),
+        _screen(
+            request,
+            "Return inspections",
+            "assignment_return",
+            "inspections.Inspection",
+            "What drivers reported",
+        ),
+        _screen(
+            request, "Machine register", "tag", "inspections.Unit", "Sticker and serial numbers"
+        ),
+    ]
     # Not offered twice: the banner above the cards may already lead there.
     banner = start and start.get("link")
     campaigns = [item for item in campaigns if item and item["link"] != banner]
@@ -336,6 +375,14 @@ def home(request):
                 "purpose": "Keep the contact list and write to customers who agreed to it.",
                 "actions": campaigns,
                 "coming": [("send", "Campaigns", "Send a text or an email to a group.")],
+            },
+            {
+                "key": RETURNS,
+                "title": SECTIONS[RETURNS],
+                "icon": "front_loader",
+                "purpose": "Record the condition of each machine that comes back.",
+                "actions": [item for item in returns if item],
+                "coming": [],
             },
         ],
         "setup": [item for item in _setup(request) if item],  # no technical ones

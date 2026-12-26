@@ -1,5 +1,7 @@
 """Our own sign-in page actions; the rest of /accounts/ is django-allauth's."""
 
+from functools import wraps
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect
@@ -27,3 +29,15 @@ def skip_authenticator(request):
             "account menu.",
         )
     return redirect("admin:index")
+
+
+def drivers_elsewhere(admin_login):
+    """A signed-in person who is not staff is a driver: send them to their page, not to a 403."""
+
+    @wraps(admin_login)
+    def view(request, *args, **kwargs):
+        if request.user.is_authenticated and not request.user.is_staff:
+            return redirect("inspections:home")
+        return admin_login(request, *args, **kwargs)
+
+    return view

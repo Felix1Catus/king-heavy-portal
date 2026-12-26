@@ -1,6 +1,6 @@
 """Telling the team about leads (backend.md section 8). Runs in jobs, never in a lead's save.
 
-Every active user and every extra address gets an email, and the main number a text. Each one
+Every active staff user and every extra address gets an email, and the main number a text. Each one
 is on its own: a failure is recorded as a failed alert, with the reason, and the rest still go.
 """
 

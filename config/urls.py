@@ -6,8 +6,9 @@ from django.urls import include, path
 from apps.accounts import views as accounts
 from apps.core import views as core
 
-# The admin's own password form is replaced by allauth's, with its limits and second code.
-admin.site.login = secure_admin_login(admin.site.login)
+# The admin's own password form is replaced by allauth's, with its limits and second code. A driver
+# has no staff screens: every way to one ends at the driver's own page.
+admin.site.login = accounts.drivers_elsewhere(secure_admin_login(admin.site.login))
 
 
 def not_offered(request):
@@ -26,4 +27,5 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("chat/", include("apps.chat.urls")),
     path("hooks/", include("apps.leads.urls")),
+    path("inspect/", include("apps.inspections.urls")),
 ]

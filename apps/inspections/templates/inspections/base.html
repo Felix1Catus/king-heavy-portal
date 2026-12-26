@@ -1,0 +1,33 @@
+{% load static %}
+{% comment %}
+The driver's pages. They are under the strict Content-Security-Policy: all styling and script is in
+the two static files.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="format-detection" content="telephone=no">
+    <title>{% block title %}Equipment returns{% endblock %} | King Heavy portal</title>
+    <link rel="stylesheet" href="{% static 'inspections/inspect.css' %}">
+    <script src="{% static 'inspections/inspect.js' %}" defer></script>
+  </head>
+  <body>
+    <header class="bar">
+      <a class="home" href="{% url 'inspections:home' %}">Equipment returns</a>
+      <span>
+        {% if user.is_staff %}<a href="{% url 'admin:index' %}">Portal</a>{% endif %}
+        <a href="{% url 'account_logout' %}">Sign out</a>
+      </span>
+    </header>
+    <main>
+      {% if messages %}
+        <ul class="messages">
+          {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

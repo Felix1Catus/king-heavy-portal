@@ -25,6 +25,7 @@ NOON = datetime(2026, 12, 28, 12, 0, tzinfo=EASTERN)
 def team(make_user):
     make_user("owner", "owner@example.com")
     make_user("Staff", "sam@example.com")
+    make_user("Driver", "dee@example.com")  # not told: an alert names the customer
     gone = make_user("Staff", "gone@example.com")
     User.objects.filter(pk=gone.pk).update(is_active=False)
 
@@ -32,7 +33,7 @@ def team(make_user):
 EVERYONE = {"owner@example.com", "sam@example.com", "office@example.com", MAIN}
 
 
-def test_every_active_user_is_emailed_and_the_main_number_texted_once(team, run_jobs):
+def test_every_active_staff_user_is_emailed_and_the_main_number_texted_once(team, run_jobs):
     site(alert_extra_emails=["office@example.com", "SAM@example.com"])
     lead = new_lead(source="chat")
     queue_alerts.defer(lead_id=lead.pk)  # a second job for the same lead

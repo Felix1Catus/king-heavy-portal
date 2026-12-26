@@ -14,7 +14,7 @@ def held(name):
     return {f"{p.content_type.app_label}.{p.codename}" for p in permissions}
 
 
-@pytest.mark.parametrize("role", ["Admin", "Manager", "Staff"])
+@pytest.mark.parametrize("role", ["Admin", "Manager", "Staff", "Driver"])
 def test_each_group_holds_exactly_its_list(role):
     assert held(role) == set(PERMISSIONS[role])  # also catches a misspelt or missing permission
 
@@ -34,7 +34,7 @@ def test_each_group_holds_exactly_its_list(role):
     ],
 )
 def test_the_role_table(make_user, action, who):
-    for role in ("Admin", "Manager", "Staff"):
+    for role in ("Admin", "Manager", "Staff", "Driver"):
         assert make_user(role).has_perm(action) is (role in who), role
     assert make_user("owner").has_perm(action)
 
