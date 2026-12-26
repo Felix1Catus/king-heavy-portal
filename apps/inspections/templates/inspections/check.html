@@ -8,14 +8,15 @@
   <p class="meta">
     Return call {{ inspection.return_call }}
     {% if inspection.unit %}· serial <strong>{{ inspection.unit.serial }}</strong>{% endif %}
-    · <a href="{% url 'inspections:machine' inspection.pk %}">Change</a>
   </p>
+  <p class="meta"><a href="{% url 'inspections:machine' inspection.pk %}">Change machine or attachments</a></p>
   <p class="help">Tip: take the pictures with your camera app first and pick them here, so they are
-    also on your phone for the Towbook return call.</p>
+    also on your phone for the Towbook return call and the Discord post.</p>
 
   <form id="check" method="post" enctype="multipart/form-data" novalidate
         data-save="{% url 'inspections:save' inspection.pk %}"
-        data-photos="{% url 'inspections:photos' inspection.pk %}">
+        data-photos="{% url 'inspections:photos' inspection.pk %}"
+        data-login="{% url 'account_login' %}">
     {% csrf_token %}
     {% comment %}Enter in a text box presses the first button of the form: this one, not "Remove".{% endcomment %}
     <button type="submit" name="action" value="save" class="unseen" tabindex="-1" aria-hidden="true">Save</button>
@@ -30,13 +31,21 @@
       </div>
     {% endif %}
 
+    <noscript><p class="warn">Add one or two photos at a time, then press "Save and finish later".</p></noscript>
+
     <section class="card">
       <h2>1. Is it the right machine?</h2>
       {% if inspection.unit %}
         <p>The plate should read <strong>{{ inspection.unit.serial }}</strong>.</p>
+        {% include "inspections/_choices.html" with field=form.unit_matches layout="pair" %}
+        <div class="when-no">
+          <p class="warn">They do not match: stop and call dispatch.</p>
+          {% include "inspections/_text.html" with field=form.serial_seen %}
+        </div>
+      {% else %}
+        <p class="warn">This machine is not in the register: call dispatch.</p>
+        {% include "inspections/_text.html" with field=form.serial_seen %}
       {% endif %}
-      {% include "inspections/_choices.html" with field=form.unit_matches layout="pair" %}
-      <p class="warn when-no">They do not match: stop and call dispatch.</p>
       <div class="slots">
         {% include "inspections/_slot.html" with slot=slots.sticker %}
         {% include "inspections/_slot.html" with slot=slots.plate %}
@@ -102,7 +111,10 @@
       {% include "inspections/_text.html" with field=form.notes %}
     </section>
 
-    <p class="help">Submitting puts the machine on inspection hold. It cannot be changed afterwards.</p>
+    <p class="help">After submitting, post the update it writes to Discord: the machine stays on inspection
+      hold until readiness is confirmed. A submitted inspection cannot be changed.</p>
+    <p class="warn" id="problem" role="alert" hidden></p>
+    <p class="meta" id="saved" role="status"></p>
     <button type="submit" name="action" value="submit" class="button primary" data-submit>Submit inspection</button>
     <button type="submit" name="action" value="save" class="button">Save and finish later</button>
   </form>

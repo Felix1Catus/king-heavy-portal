@@ -2,7 +2,8 @@
 
 Columns: kind (machine or attachment), number (on the sticker), model (the catalog code: 317g,
 325g, 35p, bucket and so on; may be empty for an attachment), serial. The file holds business data
-and is never committed. Running it again updates what changed and removes nothing.
+and is never committed. Running it again updates what changed and removes nothing; an empty cell of
+an attachment keeps what is there.
 """
 
 import csv
@@ -40,7 +41,9 @@ def _load(row, line):
             unit.attachment = _catalog(Attachment, code, line)
     else:
         raise CommandError(f"Line {line}: kind must be machine or attachment, not {kind!r}.")
-    unit.serial = row["serial"] or ""
+    serial = (row["serial"] or "").strip()
+    if serial or kind == "machine":  # an empty cell keeps an attachment's serial typed on screen
+        unit.serial = serial
     try:
         unit.full_clean()
     except ValidationError as error:

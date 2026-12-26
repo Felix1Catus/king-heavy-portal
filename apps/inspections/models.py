@@ -20,6 +20,10 @@ def serial_of(typed):
     return "".join((typed or "").split()).upper()
 
 
+def driver_name(user):
+    return user.get_full_name() or user.email.split("@")[0]
+
+
 class Unit(models.Model):
     """One machine of the fleet, by the number on its sticker."""
 
@@ -138,8 +142,12 @@ class Inspection(models.Model):
         "sticker number, if it is not in the list", max_length=20, blank=True
     )
     attachments = models.ManyToManyField(AttachmentUnit, blank=True, related_name="inspections")
-    attachments_other = models.CharField("other or missing attachments", max_length=200, blank=True)
+    attachments_other = models.CharField("attachments not in the list", max_length=200, blank=True)
+    attachments_missing = models.CharField(
+        "attachments that are missing", max_length=200, blank=True
+    )
 
+    serial_seen = models.CharField("serial number on the plate", max_length=60, blank=True)
     unit_matches = models.CharField(
         "do the sticker number and serial plate match?", max_length=3, choices=Match, blank=True
     )
@@ -173,6 +181,8 @@ class Inspection(models.Model):
     returned_at = models.DateTimeField("returned at", null=True, blank=True)
     location = models.CharField("where it was returned", max_length=200, blank=True)
     notes = models.TextField("anything else", max_length=1000, blank=True)
+    # What the register and the account said at the moment of submitting: see `facts`.
+    record = models.JSONField(default=dict, blank=True, editable=False)
 
     class Meta:
         ordering = ["-created_at", "-pk"]
@@ -185,16 +195,54 @@ class Inspection(models.Model):
     def submitted(self):
         return self.status == self.Status.SUBMITTED
 
+    def _unit_facts(self):
+        unit = self.unit
+        if unit is None:
+            return None
+        return {
+            "number": unit.number,
+            "serial": unit.serial,
+            "model": unit.equipment.name,
+            "code": unit.equipment.code,
+        }
+
+    def snapshot(self):
+        """The driver, machine and attachments as the accounts and the register name them now."""
+        return {
+            "driver": driver_name(self.driver),
+            "unit": self._unit_facts(),
+            "attachments": [
+                {
+                    "id": unit.pk,
+                    "number": unit.number,
+                    "serial": unit.serial,
+                    "kind": unit.attachment.name if unit.attachment else "",
+                }
+                for unit in self.attachments.select_related("attachment").order_by("number")
+            ],
+        }
+
+    @property
+    def facts(self):
+        """For a submitted inspection, what was true then: a later edit to the register or to an
+        account must not rewrite the record."""
+        return self.record or self.snapshot()
+
     @property
     def unit_label(self):
-        if self.unit:
-            return f"#{self.unit.number} {self.unit.equipment.name}"
+        unit = self.record["unit"] if self.record else self._unit_facts()
+        if unit:
+            return f"#{unit['number']} {unit['model']}"
         return f"#{self.unit_other} (not in the register)"
 
 
 def photo_path(photo, filename):
     """A random name: the uploader's is never used."""
     return f"inspections/{photo.inspection_id}/{uuid4().hex}.jpg"
+
+
+def thumbnail_path(photo, filename):
+    return f"inspections/{photo.inspection_id}/small-{uuid4().hex}.jpg"
 
 
 class Photo(models.Model):
@@ -207,7 +255,7 @@ class Photo(models.Model):
         RIGHT = "right", "Right side"
         FUEL = "fuel", "Fuel gauge"
         METER = "meter", "Hour meter"
-        ATTACHMENT = "attachment", "Attachment sticker or serial"
+        ATTACHMENT = "attachment", "Attachment sticker and serial"
         DIRT = "dirt", "Dirt"
         DAMAGE = "damage", "Damage"
 
@@ -217,6 +265,7 @@ class Photo(models.Model):
         AttachmentUnit, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     image = models.FileField(upload_to=photo_path)
+    thumbnail = models.FileField(upload_to=thumbnail_path)
     uploaded_at = models.DateTimeField("uploaded", auto_now_add=True)
 
     class Meta:
@@ -227,6 +276,7 @@ class Photo(models.Model):
 
 
 @receiver(post_delete, sender=Photo)
-def _delete_file(sender, instance, **kwargs):
-    """The file goes with its row, also when a whole inspection is deleted, once that commits."""
-    transaction.on_commit(lambda: instance.image.delete(save=False))
+def _delete_files(sender, instance, **kwargs):
+    """The files go with their row, also when a whole inspection is deleted, once that commits."""
+    for file in (instance.image, instance.thumbnail):
+        transaction.on_commit(lambda file=file: file.delete(save=False))

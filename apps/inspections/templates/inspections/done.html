@@ -4,7 +4,7 @@
 
 {% block content %}
   <h1>{{ inspection.unit_label }}</h1>
-  <p class="meta">Return call {{ inspection.return_call }} · by {{ driver }}</p>
+  <p class="meta">Return call {{ inspection.return_call }} · by {{ facts.driver }}</p>
 
   {% if not inspection.submitted %}
     <p class="warn">Not submitted yet. There is nothing to act on until the driver submits it.</p>
@@ -22,11 +22,12 @@
       <h2>{% if own %}Do these now{% else %}Discord update{% endif %}</h2>
       {% if own %}
         <ol>
+          {% if urgent %}<li><strong>Call dispatch now:</strong> {{ urgent|join:", " }}.</li>{% endif %}
           <li>Add the photos to Towbook return call <strong>{{ inspection.return_call }}</strong>.</li>
-          <li>Post this in <strong>{{ channel|default:"the equipment channel" }}</strong>.</li>
+          <li>Post this, with clear sticker and serial plate photos, in <strong>{{ channel|default:"the equipment channel" }}</strong>.</li>
         </ol>
       {% endif %}
-      <textarea id="message" rows="12" readonly aria-label="Discord update">{{ message }}</textarea>
+      <textarea id="message" rows="16" readonly aria-label="Discord update">{{ message }}</textarea>
       <button type="button" class="button primary" data-copy="message">Copy the update</button>
     </section>
 
@@ -34,13 +35,17 @@
       <h2>What was recorded</h2>
       <dl>
         <dt>Returned</dt><dd>{{ inspection.returned_at|date:"M j Y, g:i A" }} · {{ inspection.location }}</dd>
-        {% if inspection.unit %}<dt>Serial</dt><dd>{{ inspection.unit.serial }}</dd>{% endif %}
-        <dt>Sticker and plate</dt><dd>{{ inspection.get_unit_matches_display }}</dd>
-        {% if inspection.attachments.all %}
-          <dt>Attachments</dt>
-          <dd>{% for unit in inspection.attachments.all %}{{ unit }}<br>{% endfor %}{{ inspection.get_attachments_match_display }}</dd>
+        {% if facts.unit %}
+          <dt>Serial</dt><dd>{{ facts.unit.serial }}</dd>
+          <dt>Sticker and plate</dt><dd>{{ inspection.get_unit_matches_display }}</dd>
         {% endif %}
-        {% if inspection.attachments_other %}<dt>Other attachments</dt><dd>{{ inspection.attachments_other }}</dd>{% endif %}
+        {% if inspection.serial_seen %}<dt>Plate reads</dt><dd>{{ inspection.serial_seen }}</dd>{% endif %}
+        {% if facts.attachments %}
+          <dt>Attachments</dt>
+          <dd>{% for unit in facts.attachments %}#{{ unit.number }} {{ unit.kind }}, serial {{ unit.serial|default:"not recorded" }}<br>{% endfor %}{{ inspection.get_attachments_match_display }}</dd>
+        {% endif %}
+        {% if inspection.attachments_other %}<dt>Not in the list</dt><dd>{{ inspection.attachments_other }}</dd>{% endif %}
+        {% if inspection.attachments_missing %}<dt>Missing</dt><dd>{{ inspection.attachments_missing }}</dd>{% endif %}
         <dt>Fuel</dt>
         <dd>{{ inspection.get_fuel_display }}{% if inspection.fuel_at_delivery is not None %} (at delivery {{ inspection.get_fuel_at_delivery_display }}){% endif %}</dd>
         <dt>Hour meter</dt>
@@ -57,12 +62,12 @@
     <section class="card">
       <h2>Photos</h2>
       <div class="slots">
-        {% for photo in photos %}
+        {% for photo, caption in photos %}
           <figure>
             <a href="{% url 'inspections:photo' photo.pk %}" target="_blank">
-              <img src="{% url 'inspections:photo' photo.pk %}" alt="{{ photo }}" loading="lazy">
+              <img src="{% url 'inspections:photo' photo.pk %}?small" alt="{{ caption }}" loading="lazy">
             </a>
-            <figcaption>{{ photo }}{% if photo.attachment_unit %} #{{ photo.attachment_unit.number }}{% endif %}</figcaption>
+            <figcaption>{{ caption }}</figcaption>
           </figure>
         {% endfor %}
       </div>

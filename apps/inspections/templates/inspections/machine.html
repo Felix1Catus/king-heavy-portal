@@ -24,6 +24,7 @@
         {% include "inspections/_choices.html" with field=form.attachments layout="stack" %}
       {% endif %}
       {% include "inspections/_text.html" with field=form.attachments_other %}
+      {% include "inspections/_text.html" with field=form.attachments_missing %}
     </section>
     <button type="submit" class="button primary">Continue</button>
   </form>

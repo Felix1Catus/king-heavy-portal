@@ -6,7 +6,7 @@ from django import forms
 from django.utils import timezone
 
 from . import services
-from .models import AttachmentUnit, Inspection, Unit
+from .models import AttachmentUnit, Inspection, Unit, serial_of
 
 # A phone's clock may run a little ahead.
 CLOCK_SLACK = timedelta(minutes=15)
@@ -48,12 +48,14 @@ class MachineForm(forms.ModelForm):
             "unit_other",
             "attachments",
             "attachments_other",
+            "attachments_missing",
         ]
         help_texts = {
             "return_call": "The Towbook call for the return.",
             "contract": "The PO # on the call, if you have it.",
             "unit_other": "Only if the machine is not in the list above. Then call dispatch.",
-            "attachments_other": "For one that is missing or not in the list.",
+            "attachments_other": "It came back but is not above: its sticker number and type.",
+            "attachments_missing": "One that went out and did not come back: number and type.",
         }
 
     def __init__(self, *args, **kwargs):
@@ -62,8 +64,8 @@ class MachineForm(forms.ModelForm):
         self.fields["attachments"].queryset = AttachmentUnit.objects.filter(
             active=True
         ).select_related("attachment")
-        for name in ("return_call", "contract"):
-            self.fields[name].widget.attrs.update(inputmode="numeric", autocomplete="off")
+        self.fields["return_call"].widget.attrs.update(inputmode="numeric", autocomplete="off")
+        self.fields["contract"].widget.attrs.update(autocomplete="off")  # may end in "-R"
 
     def clean_return_call(self):
         return self.cleaned_data["return_call"].strip().lstrip("#")
@@ -79,6 +81,7 @@ class MachineForm(forms.ModelForm):
 
 
 CHECK_FIELDS = [
+    "serial_seen",
     "unit_matches",
     "attachments_match",
     "fuel",
@@ -93,6 +96,13 @@ CHECK_FIELDS = [
     "location",
     "notes",
 ]
+
+
+class Text(forms.CharField):
+    """A text box: browsers send a line break as two characters, and it counts as one."""
+
+    def to_python(self, value):
+        return super().to_python(value).replace("\r\n", "\n")
 
 
 class DraftForm(forms.ModelForm):
@@ -146,7 +156,9 @@ class DraftForm(forms.ModelForm):
     class Meta:
         model = Inspection
         fields = CHECK_FIELDS
+        field_classes = {"damage_note": Text, "notes": Text}
         labels = {
+            "serial_seen": "Serial number as the plate reads",
             "meter_hours": "Hour meter now",
             "meter_at_delivery": "Hour meter at delivery (optional)",
             "cleanliness_note": "What is dirty (optional)",
@@ -155,6 +167,9 @@ class DraftForm(forms.ModelForm):
             "notes": "Anything else (optional)",
         }
         widgets = {
+            "serial_seen": forms.TextInput(
+                attrs={"autocapitalize": "characters", "autocomplete": "off", "spellcheck": "false"}
+            ),
             "meter_hours": forms.NumberInput(attrs={"inputmode": "decimal", "step": "0.1"}),
             "meter_at_delivery": forms.NumberInput(attrs={"inputmode": "decimal", "step": "0.1"}),
             "location": forms.TextInput(attrs={"placeholder": "Yard, or the job-site address"}),
@@ -162,12 +177,14 @@ class DraftForm(forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
+    def clean_serial_seen(self):
+        return serial_of(self.cleaned_data["serial_seen"])
+
 
 class SubmitForm(DraftForm):
     """Step 2 when the driver submits: the team's return checklist, all of it."""
 
     REQUIRED = {
-        "unit_matches": "Say whether the sticker number and the serial plate match.",
         "fuel": "Choose the fuel level.",
         "meter_hours": "Type the hour meter reading.",
         "cleanliness": "Say whether it is clean.",
@@ -181,6 +198,18 @@ class SubmitForm(DraftForm):
         for name, message in self.REQUIRED.items():
             if data.get(name) in (None, "") and name not in self.errors:
                 self.add_error(name, message)
+        if not self.instance.unit_id:  # nothing to compare with: record what the plate says
+            data["unit_matches"] = ""
+            if not data.get("serial_seen"):
+                self.add_error("serial_seen", "Type the serial number on the plate.")
+        elif not data.get("unit_matches"):
+            self.add_error(
+                "unit_matches", "Say whether the sticker number and the serial plate match."
+            )
+        elif data["unit_matches"] == Inspection.Match.YES:
+            data["serial_seen"] = ""
+        elif not data.get("serial_seen"):
+            self.add_error("serial_seen", "Type the serial number on the plate.")
         has_attachments = self.instance.attachments.exists()
         if has_attachments and not data.get("attachments_match"):
             self.add_error("attachments_match", "Say whether the attachments match.")

@@ -100,9 +100,14 @@ main { max-width: 34rem; margin: 0 auto; padding: 1rem .75rem 3rem; }
 .error { margin: .375rem 0 0; font-size: .9375rem; }
 .warn { background: var(--warn-back); color: var(--warn); }
 .hold { border: 1px solid var(--line); background: var(--card); }
-/* "Stop and call dispatch" shows as soon as "No" is picked. */
-.when-no { display: none; }
-.field:has(input[value="no"]:checked) + .when-no { display: block; }
+/* "Stop and call dispatch" and the plate's serial show as soon as "No" is picked. A browser that
+   cannot tell what is picked shows them all the time. */
+@supports selector(:has(*)) {
+  .when-no { display: none; }
+  .field:has(input[value="no"]:checked) + .when-no { display: block; }
+}
+.when-no > .warn { margin-top: .5rem; }
+.meta a { display: inline-block; padding: .625rem 0; }
 
 /* Fields: 16px at least, so that a phone does not zoom in; 48px tap targets. */
 .field { margin: 0 0 1rem; border: 0; padding: 0; min-width: 0; }
@@ -176,8 +181,13 @@ figcaption { color: var(--muted); font-size: .8125rem; }
 .take:focus-within { outline: 3px solid var(--primary); outline-offset: 1px; }
 .status { margin: .25rem 0 0; font-size: .875rem; color: var(--muted); }
 .status:empty { display: none; }
-.status.failed { color: var(--bad); }
+.status p { margin: 0 0 .25rem; }
+.status .bad { color: var(--bad); }
+.status a { display: block; padding: .5rem 0; }
 .status button { display: block; width: 100%; min-height: 2.75rem; margin-top: .25rem; border: 1px solid var(--bad); border-radius: .375rem; background: none; color: var(--bad); font: inherit; }
+/* "Not saved" stays in sight wherever the page is scrolled to. */
+#saved.bad { position: sticky; bottom: .5rem; border-radius: .375rem; padding: .625rem .75rem; background: var(--bad-back); color: var(--bad); }
+#saved:empty { display: none; }
 
 .button {
   display: flex;

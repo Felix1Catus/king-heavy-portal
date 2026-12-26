@@ -650,3 +650,23 @@ tests; screenshots of the home page and sidebar at desktop and phone widths.
 
 **Open:** for a person who skipped, the password alone is enough to add an authenticator and then
 lift a safeguard (D-102). No Messenger or Google Ads connector is built yet (stage b).
+
+## Driver return inspection (the owner's request, 25 December)
+
+A phone form under `/inspect/` that a driver fills in when a rented machine comes back (D-150 to
+D-155), in `apps/inspections`. The office reads the records under "Equipment returns".
+
+**Proof:** `tests/db/test_inspections.py` (rules, access, photos, the Discord text, the register
+loader), `tests/db/test_roles.py` (a row for every new address), `tests/browser/test_inspection_screens.py`
+(a return on a phone-sized screen, and photos and answers on a bad connection).
+
+**Full run (2026-12-25, local):** 1,271 non-browser tests passed, 2 skipped; 23 browser tests passed
+on Chromium; `ruff`, `lint-imports`, `makemigrations --check`, `check --deploy` and `pip-audit`
+(one advisory passed over, D-154) clean.
+
+**Reviewed** by separate readers before the pull request: what they found was reproduced, fixed and
+covered by tests.
+
+**Not tested:** WebKit and a real iPhone (CI runs WebKit); a real camera photo of any phone; the
+images and the compose stack with the media volume; the demo server; nothing has been used by a
+driver.

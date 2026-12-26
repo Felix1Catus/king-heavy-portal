@@ -7,6 +7,7 @@ from unfold.admin import ModelAdmin
 
 from . import services
 from .models import AttachmentUnit, Inspection, Unit
+from .views import as_id
 
 
 @admin.register(Inspection)
@@ -46,7 +47,7 @@ class InspectionAdmin(ModelAdmin):
         return redirect("inspections:new")
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
-        return redirect("inspections:detail", int(object_id) if object_id.isdigit() else 0)
+        return redirect("inspections:detail", as_id(object_id) or 0)
 
 
 class Register(ModelAdmin):

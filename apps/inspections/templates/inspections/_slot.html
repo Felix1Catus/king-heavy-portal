@@ -1,20 +1,20 @@
-<div class="slot{% if slot.photos %} taken{% endif %}" data-key="{{ slot.key }}">
+<div class="slot{% if slot.photos %} taken{% endif %}" data-key="{{ slot.key }}" data-name="{{ slot.label }}">
   <p class="slot-name">{{ slot.label }}</p>
   {% if slot.photos %}
     <div class="shots">
       {% for photo in slot.photos %}
         <figure>
           <a href="{% url 'inspections:photo' photo.pk %}" target="_blank">
-            <img src="{% url 'inspections:photo' photo.pk %}" alt="{{ slot.label }}" loading="lazy">
+            <img src="{% url 'inspections:photo' photo.pk %}?small" alt="{{ slot.label }}" loading="lazy">
           </a>
-          <button type="submit" name="delete_photo" value="{{ photo.pk }}" class="remove" formnovalidate>Remove</button>
+          <button type="submit" name="delete_photo" value="{{ photo.pk }}" class="remove" formnovalidate aria-label="Remove photo{% if not slot.single %} {{ forloop.counter }}{% endif %}: {{ slot.label }}">Remove</button>
         </figure>
       {% endfor %}
     </div>
   {% endif %}
   <label class="take">
-    <span>{% if not slot.photos %}Add photo{% elif slot.single %}Retake{% else %}Add another{% endif %}</span>
-    <input type="file" name="photo-{{ slot.key }}" accept="image/*"{% if not slot.single %} multiple{% endif %}>
+    <span>{{ slot.action }}</span>
+    <input type="file" name="photo-{{ slot.key }}" accept="image/*"{% if not slot.single %} multiple{% endif %} aria-label="{{ slot.action }}: {{ slot.label }}">
   </label>
-  <p class="status" role="status"></p>
+  <div class="status" role="status"></div>
 </div>
