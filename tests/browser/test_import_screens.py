@@ -100,3 +100,32 @@ def test_the_import_screens_work(work, page, owner_page, errors, monkeypatch):
     bob.refresh_from_db()
     assert bob.first_name == "Robert"
     assert errors == []
+
+
+def test_signing_in_to_towbook_and_importing(work, page, owner_page, errors):
+    """The practice Towbook: PROVIDER_TOWBOOK is fake in tests."""
+    open_page, clean = owner_page
+    open_page("imports/importbatch/add/")
+    page.get_by_role("link", name="Or sign in to Towbook").click()
+    expect(page.get_by_text("Practice mode")).to_be_visible()
+    clean()
+    page.fill("input[name=username]", "dispatch")
+    page.fill("input[name=password]", "made-up")
+    page.get_by_role("button", name="Sign in and read calls").click()
+    expect(page.get_by_text("Reading your calls from Towbook")).to_be_visible()
+    clean()
+    work()  # reads the calls, then the file they became
+    expect(page.get_by_text("Which rows are rentals?")).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Read 9 calls from Towbook")).to_be_visible()
+    clean()
+    expect(page.get_by_label("Every row is a rental customer")).to_be_checked()
+    page.get_by_role("button", name="Preview").click()
+    expect(page.get_by_text("A background job is working on the file")).to_be_visible()
+    work()
+    page.get_by_role("button", name="Import: 4 new, 0 to update").click(timeout=10_000)
+    expect(page.get_by_text("A background job is working on the file")).to_be_visible()
+    work()
+    expect(page.get_by_text("4 new contacts")).to_be_visible(timeout=10_000)
+    clean()
+    assert Contact.objects.filter(source="towbook").count() == 4
+    assert errors == []

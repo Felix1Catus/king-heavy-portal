@@ -74,6 +74,9 @@ def _campaigns(request):
     return [
         _screen(request, "Contacts", "contacts", "contacts.Contact"),
         _screen(request, "Import contacts", "upload_file", "imports.ImportBatch", page="add"),
+        _screen(
+            request, "Import from Towbook", "cloud_download", "imports.ImportBatch", page="towbook"
+        ),
         _screen(request, "Past imports", "history", "imports.ImportBatch"),
         _screen(request, "Groups", "groups", "contacts.Group"),
         _screen(request, "Message templates", "description", "messaging.Template"),

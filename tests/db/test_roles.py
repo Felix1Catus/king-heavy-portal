@@ -210,6 +210,7 @@ ROWS = {
         view=MANAGERS, add=MANAGERS, delete=NOBODY,
     ),
     "admin:imports_importbatch_conflicts": ("/admin/imports/importbatch/conflicts/", MANAGERS),
+    "admin:imports_importbatch_towbook": ("/admin/imports/importbatch/towbook/", MANAGERS),
     # equipment returns: the driver's pages. {inspection} is someone else's unfinished one.
     "inspections:home": ("/inspect/", SIGNED_IN),
     "inspections:new": ("/inspect/new/", SIGNED_IN),

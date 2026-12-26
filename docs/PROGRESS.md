@@ -651,6 +651,27 @@ tests; screenshots of the home page and sidebar at desktop and phone widths.
 **Open:** for a person who skipped, the password alone is enough to add an authenticator and then
 lift a safeguard (D-102). No Messenger or Google Ads connector is built yet (stage b).
 
+## Towbook import by sign-in (owner's request, 25 December)
+
+A page under Import from Towbook signs in with the person's own Towbook user, a job reads the call
+search, and the customers go into the existing import (D-130 to D-135).
+
+**Tested, on made-up data only:** ruff, import contracts, the migration check and linter, 1381
+non-browser tests, 18 Chromium browser tests; screenshots of the pages at desktop and phone width.
+The extension's new report against the portal's rules on 1,501 made-up sets of calls: same rows and
+counts; the report loaded and used in Chromium; a file it made imported into the portal. The real
+transport against a local TLS server: an untrusted certificate is refused, and a reply that dribbles
+in is cut at the time limit.
+
+**Reviewed three times.** First round: about 16 distinct defects, none high. Second, on the fixes:
+one medium (a shared phone number merged two people into one row) and several low. Third, on the
+new matching rules: three medium (some valid numbers were dropped, among them) and four low. All
+fixed with tests; the third round's fixes were checked by rerunning its own cases, not by a further
+review.
+
+**Not tested:** any live Towbook sign-in or read; real call data; PostgreSQL 18 and WebKit (CI runs
+them); the images and the compose stack; the extension against Towbook.
+
 ## Driver return inspection (the owner's request, 25 December)
 
 A phone form under `/inspect/` that a driver fills in when a rented machine comes back (D-150 to

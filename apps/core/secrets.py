@@ -26,6 +26,12 @@ def encrypt(value):
 
 
 @sensitive_variables()
+def decrypt(token):
+    """What encrypt() was given."""
+    return _keys().decrypt(bytes(token)).decode()
+
+
+@sensitive_variables()
 def get(name):
     """The key saved as `name`, or None when none has been."""
     row = Secret.objects.filter(name=name).first()

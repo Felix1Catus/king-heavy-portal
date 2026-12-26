@@ -14,6 +14,7 @@ HOME = "/admin/"
 CAMPAIGNS = [
     "Contacts",
     "Import contacts",
+    "Import from Towbook",
     "Past imports",
     "Groups",
     "Message templates",
@@ -147,6 +148,7 @@ def test_the_trail_names_the_section(client, sign_in):
         ("contacts_contact_add", (), [*campaigns, "Contacts", "Add"]),
         ("contacts_contact_change", (ann.pk,), [*campaigns, "Contacts", "Ann"]),
         ("imports_importbatch_add", (), [*campaigns, "Past imports", "Import contacts"]),
+        ("imports_importbatch_towbook", (), [*campaigns, "Past imports", "Import from Towbook"]),
         ("catalog_price_changelist", (), ["Home", "Web chat", "Prices"]),
         ("procrastinate_procrastinatejob_changelist", (), ["Home", "Settings", "Background jobs"]),
         ("core_sitesettings_test_mode", (), ["Home", "Settings", "Company settings", "Test mode"]),
@@ -173,6 +175,7 @@ def test_the_entry_of_the_page_shown_is_the_only_one_marked(client, sign_in):
     for name, title in [
         ("index", "Home"),
         ("imports_importbatch_add", "Import contacts"),
+        ("imports_importbatch_towbook", "Import from Towbook"),
         ("imports_importbatch_changelist", "Past imports"),
         ("core_sitesettings_test_mode", "Test mode"),
     ]:

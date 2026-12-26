@@ -5,6 +5,7 @@ from django.urls import path
 from unfold.admin import ModelAdmin
 
 from .models import ImportBatch
+from .towbook.views import TowbookView
 from .views import BatchView, ConflictsView, UploadView
 
 
@@ -20,7 +21,11 @@ class ImportBatchAdmin(ModelAdmin):
 
     def get_urls(self):
         conflicts = ConflictsView.as_view(model_admin=self)
+        towbook = TowbookView.as_view(model_admin=self)
         return [
+            path(
+                "towbook/", self.admin_site.admin_view(towbook), name="imports_importbatch_towbook"
+            ),
             path(
                 "conflicts/",
                 self.admin_site.admin_view(conflicts),
