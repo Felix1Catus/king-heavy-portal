@@ -9,6 +9,8 @@ STRICT = (
     "connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; "
     "frame-ancestors 'none'"
 )
+# The editor's test chat: the strict policy, but the editor beside it may frame it.
+OWN_FRAME = STRICT.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
 # Admin pages: Unfold's Alpine evaluates its attributes ('unsafe-eval') and the templates carry
 # <style> blocks and style attributes. Scripts still come only from our own files.
 ADMIN = (

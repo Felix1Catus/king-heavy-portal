@@ -1,0 +1,70 @@
+<details class="actions"{% if block.actions or step.kind == "action" and not block.button %} open{% endif %} data-key="{{ step.id }}-{{ block.button }}">
+  <summary>{{ block.title }}{% if block.actions %} ({{ block.actions|length }}){% endif %}</summary>
+  {% if block.actions and block.issues %}<ul class="here">{% for issue in block.issues %}<li class="{{ issue.level }}">{{ issue.message }}</li>{% endfor %}</ul>{% endif %}
+  {% for action in block.actions %}
+  <fieldset data-action="{{ action.id }}">
+    <legend>{{ action.name }}</legend>
+    {% if action.writes %}
+      {% if action.locked %}
+      <p class="hint">Goes to a typed-in address ({{ action.value }}). Only an Admin can change it.</p>
+      {% else %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>Send to
+          <select id="to-{{ action.id }}" name="to_kind">{% for value, name, on in action.to %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        </label>
+      </form>
+      {% if action.who %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>Who
+          <select id="who-{{ action.id }}" name="to_value">{% for value, name, on in action.who %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        </label>
+      </form>
+      {% elif action.typed %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>{{ action.typed }}
+          <input id="who-{{ action.id }}" name="to_value" value="{{ action.value }}" maxlength="254" autocomplete="off">
+        </label>
+      </form>
+      {% endif %}
+      {% endif %}
+      {% if action.templates %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>Message
+          <select id="template-{{ action.id }}" name="template">{% for value, name, on in action.templates %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+        </label>
+      </form>
+      {% endif %}
+      {% if action.has_subject %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>Subject
+          <input id="subject-{{ action.id }}" name="subject" value="{{ action.subject }}" maxlength="150" autocomplete="off">
+        </label>
+      </form>
+      {% endif %}
+      {% if action.has_body %}
+      <form data-op="set_action" data-auto>
+        <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+        <label>Message
+          <textarea id="body-{{ action.id }}" name="body" rows="4" maxlength="2000">{{ action.body }}</textarea>
+        </label>
+      </form>
+      <p class="hint">These words are filled in from the chat: {{ fields }}. One not known yet stays empty, unless you give words for that case, like {name|a visitor}.</p>
+      {% endif %}
+    {% endif %}
+    <form data-op="remove_action">
+      <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}"><input type="hidden" name="action" value="{{ action.id }}">
+      <button class="danger">Remove this</button>
+    </form>
+  </fieldset>
+  {% endfor %}
+  <form data-op="add_action" class="row">
+    <input type="hidden" name="step" value="{{ step.id }}"><input type="hidden" name="button" value="{{ block.button }}">
+    <select id="new-type-{{ block.button|default:step.id }}" name="type" aria-label="What to do">{% for value, name in block.types %}<option value="{{ value }}">{{ name }}</option>{% endfor %}</select>
+    <button>Add</button>
+  </form>
+</details>

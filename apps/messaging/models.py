@@ -126,6 +126,10 @@ class Message(models.Model):
     contact = models.ForeignKey(
         "contacts.Contact", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # The website chat that caused it. The gate reads that chat's quote box.
+    chat_session = models.ForeignKey(
+        "chat.ChatSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     class Meta:
         ordering = ["-created_at", "-pk"]

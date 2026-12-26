@@ -28,24 +28,25 @@ ADMIN_SETTINGS = ["Company settings", "People", "Roles", "Test addresses", "Prov
 ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 
 BOTH = {"SMS & email campaigns": CAMPAIGNS, "Consent & records": RECORDS}
+EDITOR = "Chat editor"
 RETURNS = ["New return inspection", "Return inspections"]
 REGISTERS = ["Machine register", "Attachment register"]
 SIDEBAR = {
     "owner": {
-        "Web chat": [*MONEY, *CATALOG],
+        "Web chat": [*MONEY, EDITOR, *CATALOG],
         **BOTH,
         "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
-        "Web chat": [*MONEY, *CATALOG],
+        "Web chat": [*MONEY, EDITOR, *CATALOG],
         **BOTH,
         "Equipment returns": [*RETURNS, *REGISTERS],
         "Settings": ADMIN_SETTINGS,
         "Advanced": ADMIN_TECHNICAL,
     },
-    "Manager": {"Web chat": MONEY, **BOTH, "Equipment returns": RETURNS},
+    "Manager": {"Web chat": [*MONEY, EDITOR], **BOTH, "Equipment returns": RETURNS},
     "Staff": {
         "Web chat": LEADS,
         "SMS & email campaigns": ["Contacts", "Groups"],
@@ -56,19 +57,19 @@ SIDEBAR = {
 HOME_RETURNS = [*RETURNS, "Machine register"]
 HOME_LINKS = {
     "owner": (
-        ["Leads", "Money", "Website chat", "Machines", "Prices", "Delivery zones"],
+        ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         HOME_RETURNS,
         [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
     ),
     "Admin": (
-        ["Leads", "Money", "Website chat", "Machines", "Prices", "Delivery zones"],
+        ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
         ["Contacts", "Groups", "Message templates"],
         HOME_RETURNS,
         ADMIN_SETTINGS,
     ),
     "Manager": (
-        ["Leads", "Money", "Website chat"],
+        ["Leads", "Money", "Website chat", EDITOR],
         ["Contacts", "Groups", "Message templates"],
         RETURNS,
         [],
@@ -107,9 +108,9 @@ def test_the_home_page(role, client, sign_in):
     )
     assert got == HOME_LINKS[role]
     page = response.content.decode()
-    for text in ("Chat flow editor", "Website chat"):
-        assert text in page
-    assert page.count("<em>Coming soon</em>") == 2
+    assert "Website chat" in page
+    assert ("Chat editor" in page) == (role != "Staff")
+    assert page.count("<em>Coming soon</em>") == 1
     assert ('id="settings-title"' in page) == bool(HOME_LINKS[role][3])
 
 

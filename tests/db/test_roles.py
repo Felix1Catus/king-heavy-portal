@@ -23,6 +23,7 @@ from apps.contacts.models import Contact
 from apps.contacts.models import Group as ContactGroup
 from apps.core import jobs, tasks
 from apps.core.models import ActivityEvent, Heartbeat, Secret, SiteSettings, TestAddress
+from apps.flows.models import Flow
 from apps.imports.models import ImportBatch
 from apps.inspections import services
 from apps.inspections.models import AttachmentUnit, Inspection, Unit
@@ -44,6 +45,9 @@ NOBODY = ("login", "403", "403", "403", "403")
 AGAIN = ("login", "again", "again", "again", "again")
 SENT_ON = ("login", "302", "302", "302", "302")
 ADMINS_SENT_ON = ("login", "403", "403", "302", "302")
+# the flow editor's JSON: 401 rather than the sign-in page
+EDITORS = ("401", "403", "200", "200", "200")
+EDITORS_POST = ("401", "403", "405", "405", "405")
 ANOTHERS = ("login", "404", "404", "404", "404")  # another driver's unfinished inspection
 
 
@@ -75,6 +79,17 @@ ROWS = {
     "chat:event": ("/chat/event", ("405",) * 5),
     "chat:health": ("/chat/health", EVERYONE),
     "chat:test": ("/chat/test", EVERYONE),
+    # the flow editor: Admins and Managers
+    "flows:edit": ("/portal/flows/{flow}/edit", MANAGERS),
+    "flows:state": ("/portal/flows/{flow}/state", EDITORS),
+    "flows:change": ("/portal/flows/{flow}/change", EDITORS_POST),
+    "flows:ping": ("/portal/flows/{flow}/ping", EDITORS),
+    "flows:publish": ("/portal/flows/{flow}/publish", EDITORS_POST),
+    "flows:discard": ("/portal/flows/{flow}/discard", EDITORS_POST),
+    "flows:versions": ("/portal/flows/{flow}/versions", EDITORS),
+    "flows:restore": ("/portal/flows/{flow}/versions/1/restore", EDITORS_POST),
+    "flows:test": ("/portal/flows/{flow}/test", MANAGERS),
+    "flows:test_event": ("/portal/flows/{flow}/test/event", EDITORS_POST),
     # Google Ads: a POST only, checked by the key in its body
     "hooks:google_ads_lead_form": ("/hooks/google-ads/lead-form/", ("405",) * 5),
     # ours: a POST only
@@ -316,6 +331,7 @@ def things(clean_queue, make_user):
     attachment_unit = AttachmentUnit.objects.create(number=2, serial="FAKEATT002")
     inspection = Inspection.objects.create(driver=target, return_call="101", unit=unit)
     return {
+        "flow": Flow.objects.get(key="chat").pk,
         "unit": unit.pk,
         "attachment_unit": attachment_unit.pk,
         "inspection": inspection.pk,

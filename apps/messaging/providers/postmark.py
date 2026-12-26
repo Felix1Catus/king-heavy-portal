@@ -1,4 +1,4 @@
-"""Email through Postmark, for the alerts to our own team (part of task B15).
+"""Email through Postmark: team alerts and replies to chat visitors (part of task B15).
 
 The gate in send.py has already decided the message may go. Bounce and delivery reports need the
 webhooks of B15, so a message ends at "sent". Nothing here logs an address or the key.
@@ -20,7 +20,7 @@ class PostmarkEmail:
 
     def send(self, message):
         # Marketing needs its own stream and unsubscribe handling, which are not built.
-        if message.category not in ("staff", "test"):
+        if message.category not in ("staff", "test", "visitor"):
             return self._result(Outcome.REJECTED, code="not_configured")
         token = secrets.get(Secret.Name.POSTMARK_SERVER_TOKEN)
         sender = SiteSettings.load().email_from_alerts

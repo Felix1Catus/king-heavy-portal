@@ -52,7 +52,7 @@ def test_live_email_goes_through_postmark(ready, mailoutbox):
     ]
 
 
-@pytest.mark.parametrize("category", ["marketing", "visitor", "confirmation"])
+@pytest.mark.parametrize("category", ["marketing", "confirmation"])
 def test_only_our_own_messages_go(category, ready, mailoutbox):
     assert providers.get("email").send(mail(category)).code == "not_configured"
     assert mailoutbox == []

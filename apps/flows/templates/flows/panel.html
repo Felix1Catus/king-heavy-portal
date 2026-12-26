@@ -1,0 +1,171 @@
+{% if not step %}
+<p class="hint">Tap or click a step to change it. To connect a button, drag from its blue dot onto a step, or tap the dot and then the step.</p>
+<details class="all-steps">
+  <summary>All steps ({{ steps|length }})</summary>
+  <ul>{% for id, name in steps %}<li><button type="button" data-select="{{ id }}">{{ name }}</button></li>{% endfor %}</ul>
+</details>
+{% else %}
+<div class="row title">
+  <h2>{{ title }}{% if is_start %} (start){% endif %}</h2>
+  <button type="button" data-close>Done</button>
+</div>
+{% if issues %}<ul class="here">{% for issue in issues %}<li class="{{ issue.level }}">{{ issue.message }}</li>{% endfor %}</ul>{% endif %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>Kind of step
+    <select id="kind-{{ step.id }}" name="kind">{% for value, name, on in kinds %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+</form>
+{% if mode %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>At the end
+    <select id="mode-{{ step.id }}" name="mode">{% for value, name, on in mode %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+</form>
+{% endif %}
+{% if quote %}<p class="locked">Locked: before the request is sent the customer always sees Consent, Summary and Confirm.</p>{% endif %}
+<form data-op="set_text" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>{% if quote %}Name of this step (visitors do not see it){% elif step.kind == "condition" or step.kind == "action" %}Your note (visitors do not see it){% else %}What the chat says{% endif %}
+    <textarea id="text-{{ step.id }}" name="text" rows="3" maxlength="1000">{{ step.text }}</textarea>
+  </label>
+</form>
+{% if quote %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>What the chat says after they send it
+    <textarea id="done-{{ step.id }}" name="done_text" rows="3" maxlength="1000">{{ step.done_text|default:"" }}</textarea>
+  </label>
+</form>
+{% endif %}
+{% if save_as %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>{% if step.kind == "question" %}The answer is a{% else %}Save the choice as{% endif %}
+    <select id="save-{{ step.id }}" name="save_as">{% if step.kind == "question" and not step.save_as %}<option value="" selected>choose one</option>{% endif %}{% for value, name, on in save_as %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+</form>
+{% endif %}
+{% if select %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>How many can they choose?
+    <select id="select-{{ step.id }}" name="select">{% for value, name, on in select %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+</form>
+{% endif %}
+{% if optional %}
+<form data-op="set_step" data-auto>
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <label>Can they skip it?
+    <select id="optional-{{ step.id }}" name="optional">{% for value, name, on in optional %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+</form>
+{% endif %}
+{% if test_var %}
+<fieldset>
+  <legend>Go the Yes way when</legend>
+  <form data-op="set_step" data-auto>
+    <input type="hidden" name="step" value="{{ step.id }}">
+    <select id="test-var-{{ step.id }}" name="test_var" aria-label="Which answer">{% for value, name, on in test_var %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </form>
+  <form data-op="set_step" data-auto>
+    <input type="hidden" name="step" value="{{ step.id }}">
+    <select id="test-op-{{ step.id }}" name="test_op" aria-label="How to compare">{% for value, name, on in test_op %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </form>
+  {% if test_value %}
+  <form data-op="set_step" data-auto>
+    <input type="hidden" name="step" value="{{ step.id }}">
+    <select id="test-value-{{ step.id }}" name="test_value" aria-label="Compare with">{% for value, name, on in test_value %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </form>
+  {% endif %}
+</fieldset>
+{% endif %}
+
+{% if buttons %}
+<h3>{% if step.kind == "menu" %}{% if many %}Tick boxes and Continue{% else %}Buttons{% endif %}{% elif step.kind == "condition" %}Where each way goes{% else %}What comes next{% endif %}</h3>
+{% if machine_menu %}<p class="hint">A machine missing under "Saves"? Add it under Machines first.</p>{% endif %}
+<ol class="buttons">
+{% for button in buttons %}
+  <li data-button="{{ button.id }}">
+    {% if step.kind == "menu" or step.kind == "question" %}
+    <form data-op="rename_button" data-auto>
+      <input type="hidden" name="step" value="{{ step.id }}">
+      <input type="hidden" name="button" value="{{ button.id }}">
+      <label>{% if button.tick %}Tick box wording{% else %}Button wording{% endif %}
+        <input id="label-{{ button.id }}" name="label" value="{{ button.label }}" maxlength="60" autocomplete="off">
+      </label>
+    </form>
+    {% endif %}
+    {% if button.saves %}
+    <form data-op="set_value" data-auto>
+      <input type="hidden" name="step" value="{{ step.id }}">
+      <input type="hidden" name="button" value="{{ button.id }}">
+      <label>Saves
+        <select id="value-{{ button.id }}" name="value">{% for value, name, on in button.saves %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      </label>
+    </form>
+    {% elif button.typed_value %}
+    <form data-op="set_value" data-auto>
+      <input type="hidden" name="step" value="{{ step.id }}">
+      <input type="hidden" name="button" value="{{ button.id }}">
+      <label>Saves (leave empty to save nothing)
+        <input id="value-{{ button.id }}" name="value" value="{{ button.value }}" maxlength="60" autocomplete="off">
+      </label>
+    </form>
+    {% endif %}
+    {% if not button.tick %}
+    <form data-op="connect" data-auto>
+      <input type="hidden" name="step" value="{{ step.id }}">
+      <input type="hidden" name="button" value="{{ button.id }}">
+      <label>{% if step.kind == "condition" %}{{ button.label }}: goes to{% else %}Goes to{% endif %}
+        <select id="target-{{ button.id }}" name="target">{% for value, name, on in button.targets %}<option value="{{ value }}"{% if on %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+      </label>
+    </form>
+    {% endif %}
+    {% if step.kind == "menu" %}
+    <div class="row">
+      <form data-op="move_button">
+        <input type="hidden" name="step" value="{{ step.id }}">
+        <input type="hidden" name="button" value="{{ button.id }}">
+        <button id="up-{{ button.id }}" name="delta" value="-1"{% if forloop.first %} disabled{% endif %}>Move up</button>
+        <button id="down-{{ button.id }}" name="delta" value="1"{% if forloop.last %} disabled{% endif %}>Move down</button>
+      </form>
+      {% if not button.onward %}
+      <form data-op="remove_button">
+        <input type="hidden" name="step" value="{{ step.id }}">
+        <input type="hidden" name="button" value="{{ button.id }}">
+        <button class="danger">Remove</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if button.block %}{% include "flows/actions.html" with block=button.block %}{% endif %}
+  </li>
+{% endfor %}
+</ol>
+{% if step.kind == "menu" %}
+<form data-op="add_button" class="row">
+  <input type="hidden" name="step" value="{{ step.id }}">
+  <input id="new-label" name="label" maxlength="60" autocomplete="off" placeholder="{% if many %}New tick box wording{% else %}New button wording{% endif %}" aria-label="{% if many %}New tick box wording{% else %}New button wording{% endif %}" required>
+  <button>{% if many %}Add tick box{% else %}Add button{% endif %}</button>
+</form>
+{% endif %}
+{% endif %}
+
+{% include "flows/actions.html" %}
+
+<div class="row step-actions">
+  <form data-op="copy_step">
+    <input type="hidden" name="step" value="{{ step.id }}">
+    <button>Copy step</button>
+  </form>
+  {% if not is_start %}
+  <form data-op="delete_step">
+    <input type="hidden" name="step" value="{{ step.id }}">
+    <button class="danger">Delete step</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}

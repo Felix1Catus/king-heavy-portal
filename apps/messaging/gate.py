@@ -1,8 +1,8 @@
 """May this message go now? The rules of backend.md section 3. Reads only; send.py acts on it.
 
-Built so far: the rules for every message, staff alerts, test sends, and the marketing blocks.
-Marketing hours and caps (task D4), texts to visitors (C5) and confirmations (B16, D1) are not,
-so those are blocked rather than guessed.
+Built so far: the rules for every message, staff alerts, test sends, messages to chat visitors and
+the marketing blocks. Marketing hours and caps (task D4) and confirmations (B16, D1) are not, so
+those are blocked rather than guessed.
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from django.conf import settings
 
 from apps.accounts.models import User
-from apps.consent.models import ConsentState, Purpose, Suppression
+from apps.consent.models import ConsentEvent, ConsentState, ConsentText, Purpose, Suppression
 from apps.core import normalize
 from apps.core.models import Channel, TestAddress
 
@@ -19,6 +19,8 @@ from .models import Message
 
 Category = Message.Category
 PAUSE_RECHECK = timedelta(minutes=15)
+# Statuses of a message that has or may have gone, which is what the visitor caps count.
+GONE = ("sending", "sent", "delivered", "failed", "bounced", "unknown")
 
 
 @dataclass(frozen=True)
@@ -59,9 +61,47 @@ def check(m, s, now):
         case Category.TEST:
             if not _may_test(m, s):
                 return Block("not_a_test_address")
-        case _:  # visitor and confirmation: their consent and cap rules come with those tasks
+        case Category.VISITOR:
+            return _visitor(m, s, now)
+        case _:  # confirmation: its consent and cap rules come with its task
             return Block("not_built")
     return Allow()  # no hours or limits for staff
+
+
+def _visitor(m, s, now):
+    """A text needs the quote box ticked in the very chat that causes it. Both kinds are capped."""
+    if m.channel == Channel.SMS and not _ticked_in_its_chat(m):
+        return Block("no_consent")
+    # claimed_at is empty on a message refused before any try, so those do not count.
+    went = Message.objects.filter(
+        category=Category.VISITOR, channel=m.channel, status__in=GONE
+    ).exclude(pk=m.pk)
+    to_them = went.filter(to_address=m.to_address, claimed_at__gt=now - timedelta(days=1))
+    in_all = went.filter(claimed_at__gt=now - timedelta(hours=1))
+    if to_them.count() >= s.visitor_per_address_day or in_all.count() >= s.visitor_per_hour:
+        return Block("frequency_cap")
+    return Allow()
+
+
+def _ticked_in_its_chat(m):
+    if m.chat_session_id is None:
+        return False
+    confirmed = ConsentState.objects.filter(
+        channel=m.channel,
+        address=m.to_address,
+        purpose=Purpose.QUOTE,
+        status=ConsentState.Status.CONFIRMED,
+    )
+    ticked = ConsentEvent.objects.filter(
+        channel=m.channel,
+        address=m.to_address,
+        purpose=Purpose.QUOTE,
+        action=ConsentEvent.Action.REQUESTED,
+        box_checked=True,
+        chat_session_id=m.chat_session_id,
+        text__key=ConsentText.Key.SMS_QUOTE,
+    )
+    return confirmed.exists() and ticked.exists()
 
 
 def _marketing(m, s, scopes):

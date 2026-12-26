@@ -1,0 +1,128 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; height: 100dvh; font: 16px/1.4 system-ui, sans-serif; color: #1c2230; background: #fff; }
+[hidden] { display: none !important; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 18px; margin: 14px 0 8px; }
+h3 { font-size: 16px; margin: 18px 0 6px; }
+button, input, select, textarea, summary { font: inherit; }
+button, input, select, summary { min-height: 44px; }
+button, summary { cursor: pointer; }
+button { padding: 0 14px; color: inherit; background: #fff; border: 1px solid #8a93a6; border-radius: 8px; }
+button:hover:not(:disabled) { background: #eef1f6; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { color: #fff; background: #0b62d6; border-color: #0b62d6; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #094fae; }
+button.danger { color: #9b1c1c; }
+input, select, textarea { width: 100%; padding: 6px 8px; color: inherit; background: #fff; border: 1px solid #8a93a6; border-radius: 6px; }
+label { display: block; margin-top: 10px; font-weight: 600; font-size: 15px; }
+label input, label select, label textarea { margin-top: 3px; font-weight: 400; font-size: 16px; }
+form { margin: 0; }
+:focus-visible { outline: 3px solid #f5a623; outline-offset: 1px; }
+
+header { border-bottom: 1px solid #c9ced8; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; }
+.bar + .bar { border-top: 1px solid #e3e6ed; }
+.grow { flex: 1; }
+.back { display: inline-flex; align-items: center; min-height: 44px; color: #0b62d6; }
+.chip { padding: 3px 10px; border-radius: 99px; background: #e6f4ea; color: #1f6b3a; font-size: 14px; }
+.chip.draft { background: #fff4e0; color: #7a4f00; }
+.chip.others { background: #fde8e8; color: #9b1c1c; }
+#status { flex: 1 1 200px; font-size: 14px; color: #4b5366; }
+#status.warn { color: #9b1c1c; font-weight: 600; }
+#add { position: relative; }
+#add summary { display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid #8a93a6; border-radius: 8px; list-style: none; }
+#add .menu { position: absolute; z-index: 20; left: 0; top: 48px; width: 290px; padding: 6px; background: #fff; border: 1px solid #8a93a6; border-radius: 8px; box-shadow: 0 8px 24px #0003; }
+#add .menu button { width: 100%; margin: 2px 0; text-align: left; }
+
+main { flex: 1; display: flex; min-height: 0; }
+#canvas { flex: 1; min-width: 0; min-height: 0; }
+aside { display: flex; flex-direction: column; width: clamp(340px, 28vw, 420px); min-height: 0; border-left: 1px solid #c9ced8; }
+.tabs { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #e3e6ed; }
+.tabs button { flex: 1; }
+.tabs button[aria-pressed="true"] { background: #1c2230; border-color: #1c2230; color: #fff; }
+#edit-view { flex: 1; overflow: auto; padding: 0 12px 32px; }
+#test-view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#test-view .row { padding: 4px 12px 8px; margin: 0; }
+#test-note { flex: 1; margin: 0; font-size: 14px; }
+#test-frame { flex: 1; width: 100%; border: 0; border-top: 1px solid #e3e6ed; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.row input[name="label"] { flex: 1 1 140px; width: auto; }
+.row select[name="type"] { flex: 1 1 180px; width: auto; }
+.row.title { flex-wrap: nowrap; justify-content: space-between; }
+.row.end { justify-content: flex-end; margin-top: 16px; }
+.hint { margin: 10px 0 0; font-size: 14px; color: #4b5366; }
+.locked { padding: 8px 10px; font-size: 14px; background: #eef1f6; border-radius: 6px; }
+fieldset { margin: 12px 0 0; padding: 4px 10px 10px; border: 1px solid #c9ced8; border-radius: 8px; }
+fieldset form + form { margin-top: 6px; }
+legend { font-weight: 600; font-size: 15px; }
+.buttons { margin: 0; padding: 0; list-style: none; }
+.buttons > li { margin-bottom: 12px; padding: 0 10px 10px; border: 1px solid #c9ced8; border-radius: 8px; }
+.actions { margin-top: 12px; }
+.actions > summary { min-height: 44px; padding: 10px 0; color: #0b62d6; font-size: 15px; }
+.step-actions { margin-top: 24px; padding-top: 12px; border-top: 1px solid #c9ced8; }
+.all-steps ul, .problems { list-style: none; margin: 0; padding: 0; }
+.all-steps button, .problems button { width: 100%; margin-bottom: 6px; padding: 6px 10px; text-align: left; }
+.problems button { background: #fff4e0; border-color: #d99a2b; }
+.problems.errors button { background: #fde8e8; border-color: #c0392b; }
+.here { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.here li { margin-top: 4px; padding: 6px 10px; border-radius: 6px; background: #fff4e0; }
+.here li.error { background: #fde8e8; }
+.ok { color: #1f6b3a; }
+.unsaved { border: 2px solid #c0392b; }
+.unsaved-note { display: block; margin-top: 4px; color: #9b1c1c; font-size: 14px; font-weight: 400; }
+
+dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 4px 18px 18px; border: 1px solid #8a93a6; border-radius: 12px; }
+dialog::backdrop { background: #0007; }
+#version-list { list-style: none; margin: 0; padding: 0; }
+#version-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e3e6ed; }
+#version-list p { flex: 1 1 240px; margin: 0; }
+#version-list small { display: block; color: #4b5366; }
+
+/* canvas: the grid lines are 20 units apart, the same as the snap step */
+.vue-flow {
+  background-color: #fafbfc;
+  background-image: linear-gradient(to right, #e3e6ed 1px, transparent 1px),
+                    linear-gradient(to bottom, #e3e6ed 1px, transparent 1px);
+  touch-action: none;
+}
+/* several lines can end on one box: the clicked line comes to the front */
+svg.vue-flow__edges:has(> .vue-flow__edge.selected) { z-index: 1 !important; }
+.vue-flow__edge.selected .vue-flow__edge-path { stroke: #0b62d6; stroke-width: 3; }
+/* only the clicked line's end can be dragged, or it moves another button's line */
+.vue-flow__edge:not(.selected) .vue-flow__edgeupdater { pointer-events: none; }
+.vue-flow__node-step { width: 220px; padding: 0; text-align: left; background: #fff; border: 2px solid #5b6478; border-radius: 8px; font-size: 14px; line-height: 1.3; }
+.vue-flow__node-step.warned { border-color: #c47f0e; }
+.vue-flow__node-step.error { border-color: #c0392b; }
+.vue-flow__node-step.chosen { border-color: #0b62d6; box-shadow: 0 0 0 3px #0b62d666; }
+.vue-flow__node-step.testing { border-color: #1f8a4c; box-shadow: 0 0 0 6px #1f8a4c88; }
+.step-title { display: flex; justify-content: space-between; gap: 6px; padding: 4px 10px; font-weight: 700; background: #eef1f6; border-radius: 6px 6px 0 0; }
+.step-kind { font-weight: 400; color: #4b5366; }
+.step-text { padding: 4px 10px; overflow-wrap: anywhere; }
+.step-text span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.step-note { padding: 2px 10px 4px; font-size: 13px; color: #4b5366; overflow-wrap: anywhere; }
+.step-button { position: relative; display: flex; align-items: center; min-height: 30px; padding: 2px 16px 2px 10px; border-top: 1px solid #e3e6ed; overflow-wrap: anywhere; }
+.step-button.loose { background: #fff4e0; }
+.vue-flow__edge-path, .vue-flow__connection-path { stroke: #5b6478; stroke-width: 2; }
+.vue-flow__node-step .vue-flow__handle.source { z-index: 2; width: 18px; height: 18px; background: #0b62d6; border: 2px solid #fff; }
+.vue-flow__node-step .vue-flow__handle.source::after { content: ''; position: absolute; inset: -8px -12px; border-radius: 50%; }
+.vue-flow__node-step .vue-flow__handle.cover { z-index: 1; top: 0; left: 0; width: 100%; height: 100%; transform: none; opacity: 0; border-radius: 8px; pointer-events: none; }
+/* tapped once: waiting for a tap on the box it should lead to */
+.vue-flow__node-step .vue-flow__handle.source.connecting { background: #c47f0e; box-shadow: 0 0 0 7px #c47f0e66; }
+/* the box only catches the pointer while a line is being drawn or moved */
+.vue-flow:has(.vue-flow__connection, .vue-flow__handle.source.connecting) .vue-flow__node-step .vue-flow__handle.cover { pointer-events: all; }
+
+@media (max-width: 900px) {
+  h1 { display: none; }
+  .bar { gap: 6px; }
+  .bar button { padding: 0 10px; }
+  aside { width: 320px; }
+}
+@media (max-width: 700px) {
+  main { flex-direction: column; }
+  #canvas { flex: 0 0 50%; }
+  aside { width: auto; flex: 1; border-left: 0; border-top: 1px solid #c9ced8; }
+  .bar { gap: 4px; padding: 4px; font-size: 14px; }
+  .bar button { padding: 0 8px; }
+}

@@ -11,9 +11,10 @@
 <script defer src="{% static 'chat/chat.js' %}"></script>
 {% if turnstile_key %}<script async defer src="{{ turnstile_js }}"></script>{% endif %}
 </head>
-<body{% if host %} data-host="{{ host }}"{% endif %}>
+<body{% if host %} data-host="{{ host }}"{% endif %}{% if test %} data-test{% endif %}>
 <main>
 <h1 class="sr">Chat with King Heavy Equipment</h1>
+{% if test %}<p class="hint">Test chat. Nothing is saved or sent.</p>{% endif %}
 {% if version %}
 <div id="log" role="log" aria-label="Conversation">{% include "chat/bubbles.html" %}</div>
 <div id="bar" role="alert" hidden>
@@ -24,12 +25,12 @@
 {% if turnstile_key %}<div id="turnstile" class="cf-turnstile" data-sitekey="{{ turnstile_key }}" data-action="{{ turnstile_action }}"></div>{% endif %}
 {% include "chat/screen.html" %}
 {% else %}
-<div class="bot bubble">Chat is not available right now.</div>
+<div class="bot bubble">{{ problem|default:"Chat is not available right now." }}</div>
 {% if office %}<p><a class="choice call" href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a></p>{% endif %}
 {% endif %}
 </main>
 <footer>
-<p>This chat is saved so our team can follow up.{% if site.privacy_url %} <a href="{{ site.privacy_url }}" target="_blank" rel="noopener">Privacy policy</a>{% endif %}</p>
+{% if not test %}<p>This chat is saved so our team can follow up.{% if site.privacy_url %} <a href="{{ site.privacy_url }}" target="_blank" rel="noopener">Privacy policy</a>{% endif %}</p>{% endif %}
 {% if office %}<p>Prefer to talk? <a href="tel:{{ office.0 }}" target="_top">{{ office.1 }}</a></p>{% endif %}
 </footer>
 </body>

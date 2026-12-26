@@ -5,8 +5,11 @@
   var TOKEN = "khe-chat-token";
   var SENT = "khe-chat-lead";
 
+  // The editor's test chat keeps nothing, so it cannot pick up or disturb a real chat.
+  var test = document.body.hasAttribute("data-test");
+
   // Storage may be blocked: the chat still works, a reload starts again.
-  var store = {
+  var store = test ? { get: function () { return null; }, set: function () {}, del: function () {} } : {
     get: function (key) { try { return sessionStorage.getItem(key); } catch (e) { return null; } },
     set: function (key, value) { try { sessionStorage.setItem(key, value); } catch (e) {} },
     del: function (key) { try { sessionStorage.removeItem(key); } catch (e) {} },
@@ -32,6 +35,7 @@
     }
     if (!screen || screen === shown) return;
     shown = screen;
+    where();
     document.body.classList.remove("resuming");
     if (screen.hasAttribute("data-expired")) store.del(TOKEN);
     if (screen.dataset.token) {
@@ -54,6 +58,12 @@
       question.focus({ preventScroll: true });
       window.scrollTo(0, question.getBoundingClientRect().top + window.scrollY - 8);
     }
+  }
+
+  // The editor highlights the step the test chat is on.
+  function where() {
+    var screen = document.getElementById("screen");
+    if (test && screen) tell({ type: "khe:test", step: screen.dataset.step || "", rev: Number(screen.dataset.rev) });
   }
 
   function resume() {
@@ -108,4 +118,5 @@
     resume();
   });
   tell({ type: "khe:ready" });
+  where();
 })();

@@ -1,0 +1,13 @@
+{% if errors %}
+<h2>Fix before publishing ({{ errors|length }})</h2>
+<ul class="problems errors">
+{% for issue in errors %}<li><button type="button" data-select="{{ issue.step|default:'' }}">{{ issue.message }}</button></li>{% endfor %}
+</ul>
+{% endif %}
+{% if warnings %}
+<h2>Worth a look ({{ warnings|length }})</h2>
+<ul class="problems">
+{% for issue in warnings %}<li><button type="button" data-select="{{ issue.step|default:'' }}">{{ issue.message }}</button></li>{% endfor %}
+</ul>
+{% endif %}
+{% if not errors and not warnings %}<p class="ok">No problems found.</p>{% endif %}

@@ -736,3 +736,30 @@ covered by tests.
 **Not tested:** WebKit and a real iPhone (CI runs WebKit); a real camera photo of any phone; the
 images and the compose stack with the media volume; the demo server; nothing has been used by a
 driver.
+
+## Stage c: the chat editor (C1 to C9)
+
+"Chat editor" in the sidebar draws the flow, edits it, tests it and publishes it. Publishing is
+refused while anything would break a chat; an old version comes back in one click.
+
+Two reviews (one of the code, one walking through it as someone new) were checked and their findings
+fixed: a colleague's work can no longer be written over or published unseen, typed words from a chat
+cannot reach a typed-in address in a visitor message, and the publish rules and question say more
+(D-196 to D-199).
+
+**Tested:** the non-browser suite; Chromium browser tests, `tests/browser/test_editor.py` among them
+(a Manager changes wording, adds and reroutes a button, attaches an email, publishes and chats: one
+email; two people at once, including a field typed over a colleague's change and Publish and Discard
+asked while the chart changes; replies 1.5 s late; an 820x1180 touch screen; the questions before a
+step or its buttons are removed); no CSP violation on the editor; screenshots at 1440x900 and
+820x1180.
+
+**Not tested:** Firefox, WebKit, real phones and tablets, a screen reader, keyboard use beyond the
+panel's lists, phone width (under 700), a chart near 200 steps, two writers racing for the lock, the
+XSS and CSRF points in a browser, real email delivery.
+
+**Still to do:** C10, a teammate who has never seen it doing the run unaided on the server. Known and
+left: no preview of an old version before Restore (`OPEN.md` 13); "Goes to" offers no "new step"
+(`OPEN.md` 14); step numbers skip, because buttons and actions share the counter; "Show all" on a
+small screen is too small to read (zoom in); alerts to the team from flow actions have no hourly cap,
+only the bot check and the per-address limits on starting a chat.
