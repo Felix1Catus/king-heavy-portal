@@ -13,7 +13,7 @@
   <p class="help">Tip: take the pictures with your camera app first and pick them here, so they are
     also on your phone for the Towbook return call and the Discord post.</p>
 
-  <form id="check" method="post" enctype="multipart/form-data" novalidate
+  <form id="check" method="post" enctype="multipart/form-data" novalidate autocomplete="off"
         data-save="{% url 'inspections:save' inspection.pk %}"
         data-photos="{% url 'inspections:photos' inspection.pk %}"
         data-login="{% url 'account_login' %}">

@@ -95,9 +95,11 @@ def _wording(channel, values):
 
 def recipients(site):
     """(channel, address) of everyone told by email, then the main number's text."""
-    # The staff, not drivers: an alert names the customer, and a driver may not open leads.
-    team = User.objects.filter(is_active=True, is_staff=True)
-    emails = [*team.order_by("pk").values_list("email", flat=True)]
+    emails = [
+        *User.objects.filter(is_active=True, is_staff=True)
+        .order_by("pk")
+        .values_list("email", flat=True)
+    ]
     emails += site.alert_extra_emails or []
     unique = {address.strip().casefold(): address for address in emails if address}
     return [(Channel.EMAIL, a) for a in unique.values()] + [(Channel.SMS, site.alert_main_number)]

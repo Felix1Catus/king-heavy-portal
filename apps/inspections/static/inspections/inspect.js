@@ -386,7 +386,12 @@
     agreed = window.confirm("Not everything has been sent yet. Leave and lose it?");
     if (!agreed) event.preventDefault();
   });
-  window.addEventListener("pageshow", () => {
+  window.addEventListener("pageshow", (event) => {
+    // Back can bring the whole page back as it was, with answers older than the server's.
+    if (event.persisted) {
+      window.location.reload();
+      return;
+    }
     agreed = false;
     hold(false);
   });

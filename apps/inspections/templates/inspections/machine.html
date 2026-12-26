@@ -5,7 +5,7 @@
 {% block content %}
   <p class="step">Step 1 of 2</p>
   <h1>Which machine came back?</h1>
-  <form method="post" novalidate>
+  <form method="post" novalidate autocomplete="off">
     {% csrf_token %}
     {% for error in form.non_field_errors %}<p class="error">{{ error }}</p>{% endfor %}
     <section class="card">

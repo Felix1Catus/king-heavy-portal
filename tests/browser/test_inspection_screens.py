@@ -380,3 +380,26 @@ def test_an_answer_the_server_will_not_keep_is_said(page, live_server, register,
     expect(page.locator("#saved")).to_contain_text("Not saved: Hour meter now:")
     page.get_by_label("Hour meter now").fill("12.5")
     expect(page.locator("#saved")).to_have_text("Answers saved.")
+
+
+def test_back_never_puts_older_answers_over_newer_ones(page, live_server, register, session):
+    page.set_viewport_size(PHONE)
+    page.context.add_cookies([session])
+    inspection = open_inspection(page, live_server, register, "566")
+    complete(page)
+    page.get_by_role("button", name="Save and finish later").click()
+    expect(page.get_by_text("Saved. Finish it when you are ready.")).to_be_visible()
+
+    page.wait_for_load_state("load")
+    page.get_by_role("group", name="Condition").get_by_text("Damage or defect").click()
+    page.get_by_label("What is damaged, and where").fill("Cracked glass")
+    take(page, "damage")
+    expect(page.locator("#saved")).to_have_text("Answers saved.")
+
+    page.go_back()  # the page as it was before the damage was seen
+    page.wait_for_load_state("load")
+    expect(page.get_by_label("Damage or defect")).to_be_checked()
+    page.get_by_role("button", name="Submit inspection").click()
+    expect(page.get_by_text("Inspection hold", exact=True)).to_be_visible()
+    inspection.refresh_from_db()
+    assert (inspection.condition, inspection.damage_note) == ("damage", "Cracked glass")
