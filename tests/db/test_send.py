@@ -92,7 +92,7 @@ def test_test_sends_go_to_our_own_addresses_only(make_user):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("category", ["visitor", "confirmation"])
+@pytest.mark.parametrize("category", ["confirmation"])
 def test_what_is_not_built_is_blocked(category):
     assert why(message(category=category)) == "not_built"
 

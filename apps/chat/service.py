@@ -30,6 +30,7 @@ from chatengine import engine
 from chatengine.graph import load_graph
 from chatengine.types import Box, Catalog, Consent, RecordConsent, Run, SaveLead, Say, View
 
+from .actions import run_flow_action
 from .models import ActionRun, ChatMessage, ChatSession
 
 IDLE = timedelta(hours=24)
@@ -194,9 +195,16 @@ def _apply(session, cat, result, ip, user_agent):
             case SaveLead():
                 _save_lead(session, cat, effect)
             case Run():
-                # The sending itself comes with the flow actions (stage c); the default flow
-                # has none. The row records that this one is used up.
-                ActionRun.objects.get_or_create(session=session, action_id=effect.action.id)
+                # The row makes it once per chat; the job sends after this transaction.
+                _, new = ActionRun.objects.get_or_create(
+                    session=session, action_id=effect.action.id
+                )
+                if new:
+                    jobs.defer(
+                        run_flow_action,
+                        session_id=session.pk,
+                        action_id=effect.action.id,
+                    )
     ChatMessage.objects.bulk_create(lines)
     return lines
 

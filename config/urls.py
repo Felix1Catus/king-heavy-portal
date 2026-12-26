@@ -25,5 +25,6 @@ urlpatterns = [
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
     path("chat/", include("apps.chat.urls")),
+    path("portal/flows/", include("apps.flows.urls")),
     path("hooks/", include("apps.leads.urls")),
 ]

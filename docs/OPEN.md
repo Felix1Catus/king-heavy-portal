@@ -1,6 +1,7 @@
 # Open questions for the owner
 
-Stages 0 and a are built, on test data only.
+Stages 0 and a are built, on test data only; so are the website chat of stage b and the chat editor of
+stage c (`PROGRESS.md`).
 
 ## Questions
 
@@ -19,6 +20,8 @@ Stages 0 and a are built, on test data only.
 | 10 | May the chat ask for name and phone right after the machine? Today the phone is the ninth question, and a visitor who leaves before it leaves no lead. | the brief's order | chatengine/default_flow.json |
 | 11 | Should "Something else" and "Talk to a person" also offer optional name and "what do you need" boxes after the phone number? | they ask for the phone only | chat.md section 3 |
 | 12 | Is (904) 204-9225 (chat.md section 6) the office number to show in the chat? | blank until an Admin types it | |
+| 13 | Restoring an old chat version puts it on the website with one click, and you cannot look inside a version first. Should it ask, or show the version first? | one click, as the spec says; the versions window says so | chat.md section 9, D-199 |
+| 14 | Should the "Goes to" list offer "a new step", so a button and its step are made in one go? | no; Add step, then connect | chat.md section 7 |
 
 Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
 

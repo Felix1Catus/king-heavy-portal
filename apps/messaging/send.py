@@ -26,32 +26,67 @@ Status = Message.Status
 MAX_ATTEMPTS = 5  # the first try and 4 retries, counted on the message over all its jobs
 
 
-def queue(channel, category, to, key, body, *, subject="", system_key="", contact=None):
+def queue(
+    channel,
+    category,
+    to,
+    key,
+    body,
+    *,
+    subject="",
+    system_key="",
+    contact=None,
+    chat_session=None,
+):
     """The Message for `key`. The first call makes it and its job; later ones change nothing.
 
     An address that cannot be read is kept as typed: the gate blocks it, and the failure shows.
     """
-    if channel == Channel.SMS:
-        number = normalize.phone(to)
-        address = number.e164 if number else None
-    else:
-        address = normalize.email(to)
+    address = _address(channel, to)
     with transaction.atomic():
         message, new = Message.objects.get_or_create(
             idempotency_key=key,
             defaults={
                 "channel": channel,
                 "category": category,
-                "to_address": address or str(to)[:254],
+                "to_address": address,
                 "subject": subject[:200],
                 "body": body,
                 "segments": segments(body) if channel == Channel.SMS else 0,
                 "system_key": system_key,
                 "contact": contact,
+                "chat_session": chat_session,
             },
         )
         if new:
             _defer(message)
+    return message
+
+
+def _address(channel, to):
+    if channel == Channel.SMS:
+        number = normalize.phone(to)
+        address = number.e164 if number else None
+    else:
+        address = normalize.email(to)
+    return address or str(to)[:254]
+
+
+@transaction.atomic
+def refuse(channel, category, to, key, reason, *, contact=None, chat_session=None):
+    """Keep on record, as failed and never sent, a message that could not be made."""
+    message, new = Message.objects.get_or_create(
+        idempotency_key=key,
+        defaults={
+            "channel": channel,
+            "category": category,
+            "to_address": _address(channel, to),
+            "contact": contact,
+            "chat_session": chat_session,
+        },
+    )
+    if new:
+        _finish(message, Status.FAILED, reason)
     return message
 
 
@@ -102,6 +137,8 @@ def _claim(message_id):
             return None
         if m.attempts >= MAX_ATTEMPTS:
             return _finish(m, Status.FAILED, "gave_up")
+        if m.category == Category.VISITOR:  # two workers must not both take the last of the hour
+            consent.lock_address(m.channel, "visitor-cap")
         consent.lock_address(m.channel, m.to_address)  # an opt-out and a send never cross
         now = timezone.now()
         decision = gate.check(m, SiteSettings.load(), now)

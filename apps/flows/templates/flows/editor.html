@@ -1,0 +1,106 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chat editor</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{% static 'flows/vendor/style.css' %}">
+<link rel="stylesheet" href="{% static 'flows/vendor/theme-default.css' %}">
+<link rel="stylesheet" href="{% static 'flows/editor.css' %}">
+</head>
+<body data-base="/portal/flows/{{ flow.pk }}/">
+{% csrf_token %}
+<header>
+  <div class="bar">
+    <a class="back" href="{% url 'admin:index' %}">Portal home</a>
+    <h1>{{ flow.name }}: chat editor</h1>
+    <span id="live" class="chip"></span>
+    <span id="others" class="chip others" hidden></span>
+    <span id="test-mode" class="chip draft" hidden>Test mode: alerts reach test addresses only</span>
+    <span class="grow"></span>
+    <button type="button" id="discard">Discard changes</button>
+    <button type="button" id="versions">Versions</button>
+    <button type="button" id="publish" class="primary">Publish</button>
+  </div>
+  <div class="bar">
+    <details id="add">
+      <summary>Add step</summary>
+      <div class="menu">
+        <form data-op="add_step"><button name="kind" value="menu">Buttons to choose from</button></form>
+        <form data-op="add_step"><button name="kind" value="question">Question to type an answer to</button></form>
+        <form data-op="add_step"><button name="kind" value="message">Message</button></form>
+        <form data-op="add_step"><button name="kind" value="end">End of the chat</button></form>
+        <form data-op="add_step"><button name="kind" value="condition">Yes or no fork</button></form>
+        <form data-op="add_step"><button name="kind" value="action">Alert or save</button></form>
+      </div>
+    </details>
+    <form data-op="undo"><button id="undo" disabled>Undo</button></form>
+    <form data-op="redo"><button id="redo" disabled>Redo</button></form>
+    <button type="button" id="fit">Show all</button>
+    <button type="button" id="zoom-out" aria-label="Zoom out">&minus;</button>
+    <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+    <span id="status" role="status"></span>
+  </div>
+</header>
+<main>
+  <div id="canvas"></div>
+  <aside>
+    <nav class="tabs" aria-label="Side panel">
+      <button type="button" id="tab-edit" aria-pressed="true">Edit</button>
+      <button type="button" id="tab-test" aria-pressed="false">Test chat</button>
+    </nav>
+    <div id="edit-view">
+      <section id="panel" aria-label="Selected step"></section>
+      <section id="warnings" aria-label="Problems"></section>
+    </div>
+    <div id="test-view" hidden>
+      <div class="row">
+        <p id="test-note" role="status">Try your draft here. Nothing is saved or sent.</p>
+        <button type="button" id="test-restart">Restart test</button>
+      </div>
+      <iframe id="test-frame" title="Test chat"></iframe>
+    </div>
+  </aside>
+</main>
+
+<dialog id="publish-dialog" aria-labelledby="publish-title">
+  <form method="dialog">
+    <h2 id="publish-title">Publish to the website</h2>
+    <p id="publish-text"></p>
+    <ul id="publish-issues" class="here"></ul>
+    <p id="publish-test-mode" class="hint" hidden>Test mode is on, so alert emails and texts reach only the addresses on the test list.</p>
+    <label id="publish-note-row">What did you change? (optional)
+      <input id="publish-note" maxlength="200" autocomplete="off">
+    </label>
+    <div class="row end">
+      <button value="cancel">Cancel</button>
+      <button value="yes" id="publish-yes" class="primary">Publish now</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="row end">
+      <button value="cancel">Cancel</button>
+      <button value="yes" id="confirm-yes" class="primary"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="versions-dialog" aria-labelledby="versions-title">
+  <form method="dialog">
+    <h2 id="versions-title">Published versions</h2>
+    <p class="hint">Restore puts that version on the website straight away.</p>
+    <ul id="version-list"></ul>
+    <div class="row end"><button value="cancel">Close</button></div>
+  </form>
+</dialog>
+
+<script src="{% static 'flows/vendor/vue.runtime.global.prod.js' %}"></script>
+<script src="{% static 'flows/vendor/vue-flow-core.iife.js' %}"></script>
+<script src="{% static 'flows/editor.js' %}"></script>
+</body>
+</html>

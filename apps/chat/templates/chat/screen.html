@@ -1,9 +1,10 @@
-<div id="screen" data-token="{{ token }}" data-lead="{{ lead_ref }}">
+<div id="screen" data-token="{{ token }}" data-lead="{{ lead_ref }}"{% if test %} data-step="{{ test_step }}" data-rev="{{ test_rev }}"{% endif %}>
 {% if final %}
 {% if office %}<a class="choice call" href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a>{% endif %}
 <button type="button" class="tool" data-restart>Start a new request</button>
 {% else %}
-<form method="post" action="{% if token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-post="{% if token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-target="#screen" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="#screen button" {% if not token and turnstile_key %}hx-include="[name='cf-turnstile-response']" {% endif %}novalidate>
+<form method="post" action="{% if post_url %}{{ post_url }}{% elif token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-post="{% if post_url %}{{ post_url }}{% elif token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-target="#screen" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="#screen button" {% if not token and turnstile_key %}hx-include="[name='cf-turnstile-response']" {% endif %}novalidate>
+{% if test %}{% csrf_token %}{% endif %}
 {% if token %}
 <input type="hidden" name="t" value="{{ token }}">
 <input type="hidden" name="seq" value="{{ seq }}">

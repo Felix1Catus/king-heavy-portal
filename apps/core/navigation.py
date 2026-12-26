@@ -65,12 +65,24 @@ def _money(request):
     }
 
 
+def _chat_editor(request, hint=""):
+    """The flow editor, for whoever may publish the chat (apps/flows)."""
+    if not request.user.has_perm("accounts.publish_flow"):
+        return None
+    flow = apps.get_model("flows.Flow").objects.filter(key="chat").only("pk").first()
+    if flow is None:
+        return None
+    link = reverse("flows:edit", args=[flow.pk])
+    return {"title": "Chat editor", "icon": "account_tree", "link": link, "hint": hint}
+
+
 def _web_chat(request):
     return [
         _screen(request, "Leads", "person_add", "leads.Lead"),
         _money(request),
         _screen(request, "Spend", "payments", "leads.Spend"),
         _screen(request, "Team alerts", "notifications", "leads.Alert"),
+        _chat_editor(request),
         _screen(request, "Machines", "front_loader", "catalog.Equipment"),
         _screen(request, "Attachments", "construction", "catalog.Attachment"),
         _screen(request, "Prices", "sell", "catalog.Price"),
@@ -277,6 +289,7 @@ def home(request):
         _screen(request, "Leads", "person_add", "leads.Lead", leads),
         _money(request),
         _website_chat(request),
+        _chat_editor(request, "Change what the chat asks and answers"),
         _screen(
             request, "Machines", "front_loader", "catalog.Equipment", "What the chat will offer"
         ),
@@ -325,9 +338,7 @@ def home(request):
                 "icon": "forum",
                 "purpose": "Answer visitors on the website and collect new leads.",
                 "actions": web_chat,
-                "coming": [
-                    ("account_tree", "Chat flow editor", "Decide what the chat asks and answers."),
-                ],
+                "coming": [],
             },
             {
                 "key": CAMPAIGNS,

@@ -3,7 +3,7 @@
 A draft may change at any time. A published version never does: chats in progress and leads
 point at it. The model refuses here, and the database refuses too (migration 0002).
 
-The editor's own tables (per-user undo, who else is editing) come with the editor.
+FlowEdit and FlowPresence are the editor's own: one person's undo history, and who is editing.
 """
 
 from django.conf import settings
@@ -78,3 +78,37 @@ class FlowVersion(models.Model):
 
     def delete(self, *args, **kwargs):
         raise Immutable("A published version is never deleted.")
+
+
+class FlowEdit(models.Model):
+    """One change one person made to the draft, for their own undo and redo (chat.md section 7).
+
+    `changes` is chatengine.edits' record: the fields touched, before and after. `undone` marks the
+    entries on that person's redo side.
+    """
+
+    flow = models.ForeignKey(Flow, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    changes = models.JSONField()
+    undone = models.BooleanField(default=False)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["flow", "user", "undone"], name="flowedit_history")]
+
+    def __str__(self):
+        return f"edit {self.pk} of {self.flow_id} by {self.user_id}"
+
+
+class FlowPresence(models.Model):
+    """When each person's editor was last open on a flow."""
+
+    flow = models.ForeignKey(Flow, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    seen_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["flow", "user"], name="flowpresence_one")]
+
+    def __str__(self):
+        return f"{self.user_id} on {self.flow_id}"

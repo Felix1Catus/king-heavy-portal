@@ -70,6 +70,22 @@ The home page lists what is still unset under "Still to set up". In order:
 
 The website's existing quote form is not connected (tasks B18, B19): keep reading its inbox.
 
+## Change the chat (the chat editor)
+
+Admins and Managers: "Chat editor" in the sidebar, or on the home page.
+
+- Changes are saved as a draft as you make them. Visitors see them only after Publish. Test chat,
+  beside the chart, runs the draft and sends nothing.
+- Publish is refused while something would break a chat, and says what. Read the warnings it lists
+  too: an alert sent before the name and phone question says neither.
+- To go back: Versions, then Restore. It is on the website at once. Chats already open keep the
+  version they started on.
+- While test mode is on, alerts from the chat reach only the test list. A message that did not go is
+  kept with its reason (for example `blocked`, `test_mode`).
+- A new machine is added under Machines first; the chat's "Saves" list then offers it.
+- Customer messages sent by the chat use only Admin-made visitor templates. `{notes}` stays empty in
+  them and names are cut to letters (D-198).
+
 ## Provider keys
 Admins save the Twilio, Postmark, Turnstile and website-form keys under Provider keys. A saved key
 is never shown again. In the database each is encrypted with `FIELD_ENCRYPTION_KEYS`, which is kept
