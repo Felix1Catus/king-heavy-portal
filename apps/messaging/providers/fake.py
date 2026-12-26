@@ -7,10 +7,11 @@ Every other address: delivered.
 
 import os
 import time
+import uuid
 
 from django.conf import settings
 
-from apps.messaging.handlers import StatusEvent
+from apps.messaging.handlers import InboundEvent, StatusEvent
 from apps.messaging.models import FakeCall
 
 from .base import Outcome, SendResult
@@ -35,6 +36,15 @@ class FakeProvider:
         if hang == "after_accept":
             time.sleep(600)
         return self._answer(message)
+
+    def fetch_since(self, since):
+        return None  # nothing to read back: the fake hands everything straight to the handlers
+
+    def suppressions(self):
+        return []
+
+    def unsuppress(self, address, streams):
+        pass
 
     def _answer(self, message):
         to = message.to_address
@@ -63,3 +73,13 @@ class FakeProvider:
 
     def _result(self, outcome, **fields):
         return SendResult(outcome, provider=self.name, **fields)
+
+
+def reply(from_, body, to="", channel="sms", subject="", provider_id=""):
+    """A customer answering, for tests and demos: straight to the same handler the webhooks use."""
+    from apps.messaging import inbound  # it imports send, which imports the providers
+
+    provider_id = provider_id or f"fake-in-{uuid.uuid4().hex}"
+    return inbound.on_inbound(
+        InboundEvent("fake", provider_id, channel, from_, to, subject=subject, body=body)
+    )

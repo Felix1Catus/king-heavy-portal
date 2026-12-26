@@ -22,10 +22,36 @@ stage c (`PROGRESS.md`).
 | 12 | Is (904) 204-9225 (chat.md section 6) the office number to show in the chat? | blank until an Admin types it | |
 | 13 | Restoring an old chat version puts it on the website with one click, and you cannot look inside a version first. Should it ask, or show the version first? | one click, as the spec says; the versions window says so | chat.md section 9, D-199 |
 | 14 | Should the "Goes to" list offer "a new step", so a button and its step are made in one go? | no; Add step, then connect | chat.md section 7 |
+| 15 | A campaign is credited with leads and rentals that arrive within 30 days after the message reached the person. Is 30 days right? | 30 days | D-224 |
+| 16 | The reply rate divides by every number in the set, including people left out for not having said yes. Right, or only those it was delivered to? | both are shown; the whole set first | D-223 |
+| 17 | A confirmation or "you're signed up" text goes at once, at any hour, so a stranger typing a number into `/offers` can make it get a text at night. Hold these to daytime? | at once, as the spec says | backend.md section 3 |
+| 18 | One internet address may try `/offers` 30 times a day and at most 5 in 10 minutes, and 30 confirmations an hour go out in all, so one person could use up an hour's sign-ups. Tighten it, at the cost of a busy counter QR code? | as built | D-227 |
+| 19 | A reply such as "I don't have a truck" sounds like a no to the portal and holds offers until somebody presses "It is not a no". Right? | held: missing one offer costs less than texting somebody who said stop | D-202 |
 
 Every row of `DECISIONS.md` approved by "builder" is unconfirmed.
 
 Before the chat goes on the website: `RUNBOOK.md`, "Put the website chat in front of visitors".
+
+## Before the first real offer goes out
+
+Nothing real can be sent yet. In this order:
+
+1. **Nobody may be sent offers yet.** Importing contacts gives no permission. Each customer must say
+   yes themselves: the sign-up page (`/offers`, for a QR code at the counter), or Record opt-in on
+   their contact page, and then they reply YES or press the button in the email. There is no bulk
+   way, on purpose. Start collecting these early.
+2. Twilio and Postmark accounts in the company name (X2), and a server (X3).
+3. The phone carriers' approval of a marketing texting registration. Then, in Company settings: the
+   two Twilio Messaging Services, the two sending numbers and "marketing texts switched on". The keys
+   go under Provider keys.
+4. For email: the Postmark key, the marketing sender email, its SPF, DKIM and DMARC records, a
+   Broadcast stream, the legal company name and postal address, and, to have replies come into the
+   portal, a reply domain.
+5. Offer wording approved by your lawyer (X5), published under Consent wording, and the privacy
+   policy address.
+6. Your approval of the first message. Send it to the test list first; then turn test mode off.
+
+`RUNBOOK.md` has the technical steps.
 
 ## The Towbook sign-in import, not yet seen against Towbook
 

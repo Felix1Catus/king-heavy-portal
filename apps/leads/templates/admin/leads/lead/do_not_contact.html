@@ -1,0 +1,13 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <p class="mb-4">
+    We will stop texting and emailing {{ lead }}{% if lead.phone %}, {{ lead.phone }}{% endif %}{% if lead.email %}, {{ lead.email }}{% endif %}{% if lead.contact %}, and every other phone and email of the contact {{ lead.contact }}{% endif %}.
+    Only an Admin can undo it.
+  </p>
+  <form method="post" action="{% url 'admin:leads_lead_do_not_contact' lead.pk %}">
+    {% csrf_token %}
+    {% component "unfold/components/button.html" with submit=1 %}Do not contact{% endcomponent %}
+  </form>
+{% endblock %}

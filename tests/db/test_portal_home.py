@@ -12,6 +12,8 @@ ROLES = ("owner", "Admin", "Manager", "Staff")
 HOME = "/admin/"
 
 CAMPAIGNS = [
+    "Campaigns",
+    "Replies",
     "Contacts",
     "Import contacts",
     "Import from Towbook",
@@ -19,6 +21,7 @@ CAMPAIGNS = [
     "Groups",
     "Message templates",
     "Do not contact",
+    "Offers sign-up page",
 ]
 RECORDS = ["Tags", "Consent history", "Consent wording"]
 LEADS = ["Leads", "Team alerts"]
@@ -49,32 +52,40 @@ SIDEBAR = {
     "Manager": {"Web chat": [*MONEY, EDITOR], **BOTH, "Equipment returns": RETURNS},
     "Staff": {
         "Web chat": LEADS,
-        "SMS & email campaigns": ["Contacts", "Groups"],
+        "SMS & email campaigns": ["Replies", "Contacts", "Groups"],
         "Equipment returns": RETURNS,
     },
 }
 # The home page's links: (web chat, campaigns, equipment returns, setup)
 HOME_RETURNS = [*RETURNS, "Machine register"]
+CAMPAIGN_CARDS = [
+    "Campaigns",
+    "Replies",
+    "Contacts",
+    "Groups",
+    "Message templates",
+    "Offers sign-up page",
+]
 HOME_LINKS = {
     "owner": (
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
-        ["Contacts", "Groups", "Message templates"],
+        [*CAMPAIGN_CARDS],
         HOME_RETURNS,
         [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
     ),
     "Admin": (
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
-        ["Contacts", "Groups", "Message templates"],
+        [*CAMPAIGN_CARDS],
         HOME_RETURNS,
         ADMIN_SETTINGS,
     ),
     "Manager": (
         ["Leads", "Money", "Website chat", EDITOR],
-        ["Contacts", "Groups", "Message templates"],
+        [*CAMPAIGN_CARDS],
         RETURNS,
         [],
     ),
-    "Staff": (["Leads", "Website chat"], ["Contacts", "Groups"], RETURNS, []),
+    "Staff": (["Leads", "Website chat"], ["Replies", "Contacts", "Groups"], RETURNS, []),
 }
 
 
@@ -110,7 +121,7 @@ def test_the_home_page(role, client, sign_in):
     page = response.content.decode()
     assert "Website chat" in page
     assert ("Chat editor" in page) == (role != "Staff")
-    assert page.count("<em>Coming soon</em>") == 1
+    assert page.count("<em>Coming soon</em>") == 0
     assert ('id="settings-title"' in page) == bool(HOME_LINKS[role][3])
 
 

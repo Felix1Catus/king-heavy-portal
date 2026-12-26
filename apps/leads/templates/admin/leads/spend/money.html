@@ -48,6 +48,26 @@
     </table>
   </div>
 
+  {% if offers %}
+    <h2 class="font-semibold mt-6 mb-2">Offers we sent (campaigns)</h2>
+    <div class="money-table">
+      <table>
+        <thead><tr><th scope="col">Campaign</th><th scope="col">Sent</th><th scope="col">Replied</th><th scope="col">Opted out</th><th scope="col">Leads after</th><th scope="col">Rentals after</th><th scope="col">Money after</th><th scope="col">Text cost (estimate)</th></tr></thead>
+        <tbody>
+          {% for row in offers %}
+            <tr>
+              <th scope="row"><a class="underline" href="{% url 'admin:messaging_campaign_review' row.campaign.pk %}">{{ row.campaign.name }}</a></th>
+              <td>{{ row.sent }}</td><td>{{ row.replied }}</td><td>{{ row.opted_out }}</td><td>{{ row.leads }}</td><td>{{ row.rentals }}</td><td>${{ row.money|floatformat:"0g" }}</td>
+              <td>{% if row.cost is not None %}${{ row.cost|floatformat:2 }}{% else %}&ndash;{% endif %}</td>
+            </tr>
+          {% endfor %}
+          <tr><th scope="row">All campaigns</th><td>{{ offers_total.sent }}</td><td>{{ offers_total.replied }}</td><td>{{ offers_total.opted_out }}</td><td>{{ offers_total.leads }}</td><td>{{ offers_total.rentals }}</td><td>${{ offers_total.money|floatformat:"0g" }}</td><td>${{ offers_total.cost|floatformat:2 }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="money-note">Leads, rentals and money that arrived within {{ followed_days }} days after a campaign reached that person. They are already counted in the table above under the way each lead came in, so do not add the two together.</p>
+  {% endif %}
+
   <p class="money-note">Leads count by the day they arrived and spend by the day it was paid. Money back is the rental amount typed on converted leads; it is not checked against payments.</p>
 </div>
 {% endblock %}

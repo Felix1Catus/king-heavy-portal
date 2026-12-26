@@ -1,0 +1,7 @@
+{% if original and not original.published_at and can_publish %}
+  {# Inside the admin's own form, so no form here. #}
+  <div class="flex flex-row flex-wrap gap-4 items-center mb-4">
+    <button type="submit" formaction="{% url 'admin:consent_consenttext_publish' original.pk %}" formnovalidate class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Publish this wording</button>
+    <span>Not shown to anyone until it is published. A published wording can no longer be changed.</span>
+  </div>
+{% endif %}

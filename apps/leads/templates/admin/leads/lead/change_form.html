@@ -13,6 +13,7 @@
         {% for href, text in links %}
           <a class="underline font-semibold" href="{{ href }}">{{ text }}</a>
         {% endfor %}
+        <a class="underline" href="{% url 'admin:leads_lead_do_not_contact' lead.pk %}">Do not contact</a>
       </div>
 
       {% if has_change_permission %}
@@ -108,6 +109,16 @@
           {% endfor %}
         </ul>
       </div>
+    </section>
+  {% endif %}
+  {% if replies %}
+    <section class="border border-base-200 dark:border-base-800 rounded-default p-4 mt-4" aria-label="Replies">
+      <h2 class="font-semibold mb-2">Replies from them</h2>
+      <ul class="flex flex-col gap-2">
+        {% for reply in replies %}
+          <li><a class="underline" href="{% url 'admin:messaging_inboundmessage_change' reply.pk %}">{{ reply.received_at|date:"N j, P" }}</a> {% if reply.keyword %}({{ reply.get_keyword_display|lower }}){% endif %}<br>{{ reply.body|default:reply.subject|linebreaksbr }}</li>
+        {% endfor %}
+      </ul>
     </section>
   {% endif %}
   {% if transcript %}

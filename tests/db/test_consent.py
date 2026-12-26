@@ -311,8 +311,8 @@ def test_a_late_failure_does_not_touch_what_happened_since():
     assert status("email", "marketing") == "withdrawn"
 
 
-def test_until_confirmations_exist_the_job_ends_the_wait(run_jobs):
-    tick("email", "marketing")
+def test_a_confirmation_the_gate_refuses_ends_the_wait(run_jobs):
+    tick("email", "marketing")  # test mode is on and nobody is on the test list
     assert status("email", "marketing") == "pending"
     run_jobs()
     assert status("email", "marketing") == "none"

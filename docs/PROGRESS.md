@@ -763,3 +763,84 @@ left: no preview of an old version before Restore (`OPEN.md` 13); "Goes to" offe
 (`OPEN.md` 14); step numbers skip, because buttons and actions share the counter; "Show all" on a
 small screen is too small to read (zoom in); alerts to the team from flow actions have no hourly cap,
 only the bot check and the per-address limits on starting a chat.
+
+## Stage d groundwork: texting provider, webhooks, replies and confirmation (26 December)
+
+B14, the parts of B15 marketing needs, B16, B17 and D1, against stand-ins only (D-200 to D-209).
+
+| task | done when | proof |
+|---|---|---|
+| B14 | stub-client outcomes; bad signature 403; repeated event once | `tests/db/test_webhooks.py` |
+| B15 | delivery, bounce, complaint, inbound; a soft bounce suppresses nothing; no secret, no access | same file |
+| B16 | stop table; "OPT OUT" gets one answer; next text blocked; review queue; Do not contact on contact and lead | `tests/db/test_inbound.py`, `test_replies_screens.py` |
+| B17 | a STOP sent during an outage is found; sweep; `after_restore` | `test_webhooks.py` |
+| D1 | one confirmation; only YES or a POSTed link confirms; caps; STOP sends nothing | `test_inbound.py` |
+
+**Tested:** the non-browser suite and the Chromium browser tests; the real anymail backend building a
+Postmark request with the HTTP call replaced.
+**Not tested:** any call to or from Twilio or Postmark; the webhook payload shapes against live ones;
+a 40 MB inbound post; the reply screens and the confirm page in a browser; WebKit.
+**Left:** `reply+id.signature` reply addresses (D8); the broadcast stream, unsubscribe footer and
+Postmark `suppressions/delete` on a lift (D7); `after_restore` for campaigns (D6); offers boxes from
+the website form and `/offers` (D2, D11); a screen for `ProviderEvent`; Alert on a failed reply notice.
+
+## Stage d: campaigns, marketing rules, preview and sending (26 December)
+
+D3 to D6 and D10, against the fake provider only (D-210 to D-219).
+
+| task | done when | proof |
+|---|---|---|
+| D3 | one recipient per contact and per address | `tests/db/test_campaigns.py`, the two constraints |
+| D4 | clock tests (2027-03-14, 2027-11-07, 850-222, 850-432); unconfirmed not sent to; over-cap blocked; email at 3 AM waits for 9 | same file |
+| D5 | counts equal gate results; test only to self or test list | same file |
+| D6 | scheduled leaves on time, nothing outside hours; retries never duplicate; restore sends nothing again; actions in the activity log | same file |
+| D10 | a worker killed mid-campaign: at most one FakeCall each, unknown not resent | `tests/failure/test_campaign.py` |
+
+**Screens:** Campaigns in the sidebar and on the home page (Admin, Manager): write it, save, "Check and
+send" (preview, who is left out and why, cost estimate, test, send now or later, pause, resume, cancel).
+**Tested:** the non-browser suite; `tests/browser/test_campaign_screens.py` (Chromium, 1280 and 390 wide,
+no CSP violation).
+**Not tested:** Twilio or Postmark; a large audience (only a handful of contacts); the send rate over
+time; WebKit; tags and groups pickers, Pause and Cancel buttons in a browser.
+**Left:** offer emails stay blocked until D7; reply addresses (D8); the campaign report and export (D9).
+
+## Stage d: unsubscribe, replies, results and sign-up (26 December)
+
+D7, D8, D9 and D11, against the fake provider and stubbed Postmark calls only (D-220 to D-229).
+
+| task | done when | proof |
+|---|---|---|
+| D7 | unsubscribe or STOP skips the next campaign; broadcast stream, link, footer; lift reaches Postmark | `tests/db/test_campaign_report.py` |
+| D8 | reply address signed and tied to its message; replies listed by campaign | same file |
+| D9 | exact counts over a fake run with a reply, a STOP, a refusal, a bounce; CSV; Money page | same file |
+| D11 | one confirmation; only YES or the button counts; an imported contact can sign up | `tests/db/test_signup.py` |
+| journey | opt in, compose, preview, send, reply, STOP, report at 1440 and 390 wide, no CSP violation | `tests/browser/test_campaign_journey.py` |
+
+**Screens:** the campaign page shows results, who did something and a CSV; the Money page lists offers
+sent; `/offers` is the public sign-up page; Record opt-in is on each contact.
+**Not tested:** Twilio or Postmark; the broadcast stream, unsubscribe link and reply domain for real;
+Turnstile on `/offers`; a large audience; WebKit.
+**Left:** D2 (offers boxes from the website form); D12 (stage gate with live email to the test list).
+
+## Stage d: fixes from review (26 December)
+
+Three reviews of stage d (two of the code, one walk through the screens as the owner).
+
+| fixed | proof |
+|---|---|
+| Buttons on a reply answered 403 in a browser (a form inside a form) | `tests/browser/test_campaign_screens.py`, the four buttons |
+| A later `/offers` request could set the name on a real person's new contact | `tests/db/test_campaign_review_fixes.py` |
+| YES confirmed while the confirmation was still queued | same file |
+| A retried START lifted a later STOP | same file |
+| Offers went to a person after "please stop texting me", or to their other number after a STOP | same file |
+| Replies credited to failed or later offers; text cost of unsent texts; opt-outs counted twice in the total | same file |
+| Audience date boxes used UTC days | same file |
+| A NUL character gave a server error, or lost an inbound message | same file |
+| Screens: what is missing before offers can go; test mode warning on Record opt-in; "Offers" column on contacts; the hour a waiting campaign starts; Publish button on consent wording | same file and the browser file |
+
+**Not changed, on purpose:** replies do not become leads by themselves (staff press "Make a lead");
+the reply rate divides by the whole set (D-223); "no thanks" counts as a reply unless staff press
+"Stop messaging them"; confirmations have no quiet hours and `/offers` limits stay (`OPEN.md` 17, 18);
+the site's bare address is still "not found"; the "alerts failed" notice on lead pages is stage b.
+**Not tested:** Twilio or Postmark for real; WebKit; several workers claiming at once; migrating a
+database that already holds data; a large audience.

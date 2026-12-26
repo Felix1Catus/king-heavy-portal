@@ -1,0 +1,140 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <div class="max-w-3xl">
+    <h2 class="font-semibold text-lg mb-1">{{ campaign.name }}</h2>
+    <p class="mb-4">
+      <strong>{{ campaign.get_status_display }}</strong>, by {{ campaign.get_channel_display|lower }}.
+      {% if campaign.status == "scheduled" %}Starts {{ when }}.{% endif %}
+      {% if draft %}
+        <a class="text-primary-600" href="{% url 'admin:messaging_campaign_change' campaign.pk %}">Change the message or who gets it</a>
+      {% endif %}
+    </p>
+
+    {% if test_mode %}
+      <p class="mb-4 font-semibold text-orange-600">Test mode is on: only numbers and addresses on the test list receive anything.</p>
+    {% endif %}
+    {% if site.sending_paused %}
+      <p class="mb-4 font-semibold text-red-600">All sending is paused. {{ site.paused_reason }}</p>
+    {% endif %}
+
+    <h2 class="font-semibold mt-6 mb-2">The message</h2>
+    {% if campaign.subject %}<p class="mb-2">Subject: {{ campaign.subject }}</p>{% endif %}
+    {% for row in examples %}
+      <p class="mb-1">To {{ row.contact }} ({{ row.address }}):</p>
+      <p class="mb-3 ms-4">{{ row.body|linebreaksbr }}</p>
+    {% empty %}
+      <p class="mb-3 ms-4">{{ campaign.body|linebreaksbr }}</p>
+    {% endfor %}
+
+    {% if campaign.channel == "email" %}<p class="mb-3">An unsubscribe link is added at the end of every offer email.</p>{% endif %}
+
+    {% if draft or campaign.status == "scheduled" %}
+      <h2 class="font-semibold mt-6 mb-2">Who gets it</h2>
+      <p>People chosen: <strong>{{ chosen|default:0 }}</strong>. Said yes to offers: <strong>{{ said_yes|default:0 }}</strong>. Will receive it: <strong>{{ receiving|default:0 }}</strong>.</p>
+      {% if later %}<p>It is outside sending hours for {{ later }} of them now; theirs go in the next allowed hours{% if from_when %}, from about {{ from_when }}{% endif %}.</p>{% endif %}
+      {% if nameless %}<p>No first name on file for {{ nameless }} of them. The words after | are used instead.</p>{% endif %}
+      {% if campaign.channel == "sms" and cost %}
+        <p>Estimated cost: <strong>${{ cost.dollars }}</strong> ({{ cost.messages }} text(s), {{ cost.segments }} billed part(s)). An estimate, not a bill.</p>
+      {% endif %}
+
+      {% if left_out %}
+        <h2 class="font-semibold mt-6 mb-2">Left out, and why</h2>
+        <ul class="list-disc ms-6">
+          {% for group in left_out %}
+            <li class="mb-2">
+              <strong>{{ group.count }}</strong>: {{ group.why }}. {{ group.fix }}
+              <br>For example:
+              {% for contact in group.people %}
+                <a class="text-primary-600" href="{% url 'admin:contacts_contact_change' contact.pk %}">{{ contact }}</a>{% if not forloop.last %},{% endif %}
+              {% endfor %}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    {% else %}
+      {% if holding_until %}<p class="mb-4 font-semibold text-orange-600">Waiting for sending hours. The next messages go from about {{ holding_until }}.</p>{% endif %}
+      {% if report %}{% include "admin/messaging/campaign_report.html" %}{% endif %}
+      {% if not report %}
+        <h2 class="font-semibold mt-6 mb-2">How it is going</h2>
+        {% if not total %}<p>Nobody was queued.</p>{% endif %}
+        <ul class="list-disc ms-6">
+          {% for label, number in counts %}<li>{{ label }}: <strong>{{ number }}</strong></li>{% endfor %}
+        </ul>
+      {% endif %}
+      {% if skipped %}
+        <p class="mt-2">Why people were left out:</p>
+        <ul class="list-disc ms-6">
+          {% for label, number in skipped %}<li>{{ label }}: {{ number }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+    {% endif %}
+
+    {% if may_send %}
+      <h2 class="font-semibold mt-8 mb-2">Send yourself a test</h2>
+      {% if destinations %}
+        <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}" class="mb-4">
+          {% csrf_token %}
+          <input type="hidden" name="do" value="test">
+          <select name="to" class="border rounded-default px-3 py-2 me-2 bg-white dark:bg-base-900">
+            {% for address, whose in destinations %}<option value="{{ address }}">{{ whose }}: {{ address }}</option>{% endfor %}
+          </select>
+          {% component "unfold/components/button.html" with submit=1 variant="secondary" %}Send test{% endcomponent %}
+        </form>
+      {% else %}
+        <p>Add your own number or address to the test addresses first.</p>
+      {% endif %}
+
+      {% if draft %}
+        <h2 class="font-semibold mt-8 mb-2">Send it</h2>
+        {% if stops %}
+          <p class="font-semibold text-red-600">It cannot be sent yet:</p>
+          <ul class="list-disc ms-6">{% for line in stops %}<li>{{ line }}</li>{% endfor %}</ul>
+        {% else %}
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}" class="mb-4">
+            {% csrf_token %}
+            <input type="hidden" name="do" value="send">
+            <p class="mb-2"><label><input type="checkbox" name="approved" value="yes" required> The wording is approved. Send it to {{ receiving }} people now.</label></p>
+            {% component "unfold/components/button.html" with submit=1 %}Send now{% endcomponent %}
+          </form>
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="do" value="schedule">
+            <p class="mb-2"><label>Or send later, on this day and time (Eastern):
+              <input type="datetime-local" name="when" required class="border rounded-default px-3 py-2 bg-white dark:bg-base-900"></label></p>
+            <p class="mb-2"><label><input type="checkbox" name="approved" value="yes" required> The wording is approved.</label></p>
+            {% component "unfold/components/button.html" with submit=1 variant="secondary" %}Schedule{% endcomponent %}
+          </form>
+        {% endif %}
+      {% endif %}
+
+      <div class="mt-8">
+        {% if campaign.status == "scheduled" %}
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}" class="mb-2">
+            {% csrf_token %}<input type="hidden" name="do" value="unschedule">
+            {% component "unfold/components/button.html" with submit=1 variant="secondary" %}Turn back into a draft{% endcomponent %}
+          </form>
+        {% endif %}
+        {% if campaign.status == "scheduled" or campaign.status == "sending" %}
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}" class="mb-2">
+            {% csrf_token %}<input type="hidden" name="do" value="pause">
+            {% component "unfold/components/button.html" with submit=1 variant="secondary" %}Pause{% endcomponent %}
+          </form>
+        {% elif campaign.status == "paused" %}
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}" class="mb-2">
+            {% csrf_token %}<input type="hidden" name="do" value="resume">
+            {% component "unfold/components/button.html" with submit=1 %}Resume{% endcomponent %}
+          </form>
+        {% endif %}
+        {% if campaign.status == "scheduled" or campaign.status == "sending" or campaign.status == "paused" %}
+          <form method="post" action="{% url 'admin:messaging_campaign_do' campaign.pk %}">
+            {% csrf_token %}<input type="hidden" name="do" value="cancel">
+            <p class="mb-2"><label><input type="checkbox" name="sure" value="yes" required> Cancel for good. What has already gone cannot be taken back.</label></p>
+            {% component "unfold/components/button.html" with submit=1 variant="danger" %}Cancel campaign{% endcomponent %}
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

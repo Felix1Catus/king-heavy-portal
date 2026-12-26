@@ -1,6 +1,7 @@
 """Contact screens. Everyone sees contacts; Managers and Admins change and export them."""
 
 from django.contrib import admin, messages
+from django.db.models import Exists, OuterRef
 from django.shortcuts import redirect
 from django.urls import path, reverse
 from django.utils import timezone
@@ -14,15 +15,17 @@ from unfold.admin import ModelAdmin, TabularInline
 from unfold.contrib.import_export.forms import ExportForm
 
 from apps.consent.history import events_for, opt_outs_for
+from apps.consent.models import ConsentState, Purpose, Suppression
 from apps.core import activity
 from apps.messaging.history import messages_for
+from apps.messaging.inbound import replies_for
 
 from .export import ContactResource
 from .filters import group_contacts, search
 from .forms import ContactActionForm, ContactForm, GroupForm, MethodForm, MethodFormSet
 from .models import Contact, ContactMethod, Group
 from .services import delete_method, save_method
-from .views import AllowView, DoNotContactView, MergeView
+from .views import AllowView, DoNotContactView, MergeView, OptInView
 
 
 def _table(headings, rows):
@@ -36,6 +39,26 @@ def _table(headings, rows):
         ((format_html_join("", "<td class='pe-4'>{}</td>", ((c,) for c in row)),) for row in rows),
     )
     return format_html("<table><thead><tr>{}</tr></thead><tbody>{}</tbody></table>", head, body)
+
+
+def _offers_state():
+    """Whether any of a contact's numbers or addresses said yes, was asked, or said stop."""
+
+    def theirs(rows):
+        own = ContactMethod.objects.filter(
+            contact=OuterRef(OuterRef("pk")), value=OuterRef("address")
+        )
+        return Exists(rows.filter(Exists(own)))
+
+    offers = ConsentState.objects.filter(purpose=Purpose.MARKETING)
+    stops = Suppression.objects.filter(lifted_at=None).exclude(
+        reason=Suppression.Reason.HARD_BOUNCE
+    )
+    return {
+        "asked_to_stop": theirs(stops),
+        "said_yes": theirs(offers.filter(status=ConsentState.Status.CONFIRMED)),
+        "asked": theirs(offers.filter(status=ConsentState.Status.PENDING)),
+    }
 
 
 def _when(moment):
@@ -88,7 +111,7 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         "email",
         "tag_names",
         "source",
-        "may_contact",
+        "offers",
         "created_at",
     )
     list_filter = (
@@ -112,7 +135,7 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     def get_queryset(self, request):
         # A merged contact is hidden everywhere: its keeper stands for it.
         shown = super().get_queryset(request).filter(merged_into=None)
-        return shown.prefetch_related("methods", "tags")
+        return shown.prefetch_related("methods", "tags").annotate(**_offers_state())
 
     def get_object(self, request, object_id, from_field=None):
         if request.method == "POST" and object_id.isdigit():
@@ -130,19 +153,31 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
     def get_fields(self, request, obj=None):
         fields = ["first_name", "last_name", "company", "source", "tags", "notes"]
         if obj:
-            fields += ["do_not_contact", "message_history", "consent_history", "opt_outs"]
+            fields += [
+                "do_not_contact",
+                "replies",
+                "message_history",
+                "consent_history",
+                "opt_outs",
+            ]
         return fields
 
     def get_readonly_fields(self, request, obj=None):
         if not obj:
             return []
-        return ["do_not_contact", "message_history", "consent_history", "opt_outs"]
+        return ["do_not_contact", "replies", "message_history", "consent_history", "opt_outs"]
 
     def get_urls(self):
         do_not_contact = DoNotContactView.as_view(model_admin=self)
         allow = AllowView.as_view(model_admin=self)
         merge = MergeView.as_view(model_admin=self)
+        opt_in = OptInView.as_view(model_admin=self)
         return [
+            path(
+                "<int:pk>/opt-in/",
+                self.admin_site.admin_view(opt_in),
+                name="contacts_contact_opt_in",
+            ),
             path("merge/", self.admin_site.admin_view(merge), name="contacts_contact_merge"),
             path(
                 "do-not-contact/",
@@ -193,6 +228,23 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         who = contact.do_not_contact_by or "someone since removed"
         return f"Since {_when(contact.do_not_contact_at)}, by {who}"
 
+    @admin.display(description="Replies from them")
+    def replies(self, contact):
+        rows = [
+            (
+                _when(row.received_at),
+                row.from_address,
+                format_html(
+                    '<a class="underline" href="{}">{}</a>',
+                    reverse("admin:messaging_inboundmessage_change", args=[row.pk]),
+                    Truncator(row.body or row.subject or "(no words)").chars(120),
+                ),
+                row.get_keyword_display() if row.keyword else "Reply",
+            )
+            for row in replies_for(contact=contact)[:100]
+        ]
+        return _table(("Time", "From", "Message", "Kind"), rows)
+
     @admin.display(description="Messages")
     def message_history(self, contact):
         rows = [
@@ -238,9 +290,15 @@ class ContactAdmin(ExportActionMixin, ModelAdmin):
         ]
         return _table(("Since", "Address", "Why", "Stops", "Now"), rows)
 
-    @admin.display(description="May contact", boolean=True)
-    def may_contact(self, contact):
-        return contact.do_not_contact_at is None
+    @admin.display(description="Offers")
+    def offers(self, contact):
+        if contact.do_not_contact_at:
+            return "Do not contact"
+        if contact.asked_to_stop:
+            return "Asked us to stop"
+        if contact.said_yes:
+            return "Said yes"
+        return "Asked, no answer yet" if contact.asked else "Not yet"
 
     @admin.action(description="Merge two contacts", permissions=["change"])
     def merge_selected(self, request, queryset):

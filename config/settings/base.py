@@ -59,7 +59,7 @@ ACCOUNT_RATE_LIMITS = {"towbook_sign_in": "5/15m/key,20/d/key"}
 FORCE_TEST_MODE = env("FORCE_TEST_MODE", "1") != "0"
 FAKE_DELIVERS = env("FAKE_DELIVERS") == "1"
 # Offers by email stay blocked until the footer and unsubscribe exist (task D7).
-MARKETING_EMAIL_ENABLED = False
+MARKETING_EMAIL_ENABLED = True
 
 INSTALLED_APPS = [
     "unfold",  # before the admin, whose site it replaces
@@ -167,6 +167,9 @@ CACHES = {
 DEFAULT_EXCEPTION_REPORTER_FILTER = "apps.core.reporting.MaskPost"
 DEFAULT_EXCEPTION_REPORTER = "apps.core.reporting.Report"
 
+# Postmark posts its reports and replies with this "user:password". Empty: they are refused.
+ANYMAIL = {"WEBHOOK_SECRET": env("ANYMAIL_WEBHOOK_SECRET")}
+
 # All of Django's mail goes through the test list; with PROVIDER_EMAIL=fake none of it leaves.
 EMAIL_BACKEND = "apps.messaging.mail.GuardedEmailBackend"
 # Who gets error mail. In test mode they too must be on the test list.
@@ -200,6 +203,8 @@ LOGGING = {
         # One line per registered task at every start.
         "procrastinate.blueprints": {"level": "WARNING"},
         "procrastinate.periodic": {"level": "WARNING"},
+        # It logs each request's numbers and words at INFO.
+        "twilio": {"level": "WARNING"},
     },
 }
 

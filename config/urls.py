@@ -4,6 +4,7 @@ from django.http import Http404
 from django.urls import include, path
 
 from apps.accounts import views as accounts
+from apps.consent import signup
 from apps.core import views as core
 
 # The admin's own password form is replaced by allauth's, with its limits and second code. A driver
@@ -28,5 +29,8 @@ urlpatterns = [
     path("chat/", include("apps.chat.urls")),
     path("portal/flows/", include("apps.flows.urls")),
     path("hooks/", include("apps.leads.urls")),
+    path("", include("apps.messaging.urls")),
+    path("c/", include("apps.consent.urls")),
+    path("offers", signup.offers, name="offers"),
     path("inspect/", include("apps.inspections.urls")),
 ]

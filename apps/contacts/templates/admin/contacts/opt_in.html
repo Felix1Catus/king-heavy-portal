@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <div class="max-w-3xl">
+    <p class="mb-4">{{ contact }} wants our offers. We send one confirmation, and they get offers only after they answer it from their own phone or email.</p>
+    {% if test_mode %}<p class="mb-4 font-semibold text-orange-600">Test mode is on: a confirmation reaches only numbers and addresses on the test list.</p>{% endif %}
+    {% for name, what in missing %}
+      <p class="mb-3 font-semibold text-orange-600">{{ name }} are not open yet. An Admin still has to {{ what }}.</p>
+    {% endfor %}
+    {% if not wordings %}
+      <p>There is nothing to send yet.</p>
+    {% elif not form.addresses.field.choices %}
+      <p>There is no phone or email to send to. Add one on their contact page.</p>
+    {% else %}
+      {% for wording in wordings %}
+        <p class="mb-3 ms-4"><strong>{{ wording.get_key_display }}:</strong> {{ wording.body }}</p>
+      {% endfor %}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+        {% for field in form %}
+          {% include "unfold/helpers/field.html" with field=field %}
+        {% endfor %}
+        {% component "unfold/components/button.html" with submit=1 %}Send confirmation{% endcomponent %}
+      </form>
+    {% endif %}
+    <p class="mt-4"><a class="underline" href="{% url 'admin:contacts_contact_change' contact.pk %}">Back to {{ contact }}</a></p>
+  </div>
+{% endblock %}
