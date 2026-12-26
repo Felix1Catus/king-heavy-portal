@@ -9,6 +9,10 @@ from django.db import models
 
 
 class ChatSession(models.Model):
+    class Channel(models.TextChoices):
+        WEB = "web", "Website"
+        MESSENGER = "messenger", "Messenger"
+
     class Status(models.TextChoices):
         OPEN = "open", "In progress"
         CONFIRMED = "confirmed", "Sent a request"
@@ -23,6 +27,9 @@ class ChatSession(models.Model):
     )
     state = models.JSONField()  # the engine's State
     status = models.CharField(max_length=11, choices=Status, default=Status.OPEN)
+    channel = models.CharField(
+        max_length=9, choices=Channel, default=Channel.WEB, db_default=Channel.WEB
+    )
     phone = models.CharField(max_length=32, blank=True)
     email = models.CharField(max_length=254, blank=True)
     ip_hash = models.CharField(max_length=64, blank=True)

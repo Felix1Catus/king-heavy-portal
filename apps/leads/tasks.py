@@ -38,7 +38,7 @@ def sweep_partial_leads(timestamp: int):
     due = Lead.objects.filter(alert_queued_at=None).filter(
         Q(complete=True)
         | Q(wants_person=True)
-        | ~Q(source=Lead.Source.CHAT)
+        | ~Q(source__in=Lead.CHATS)
         | Q(chat_session=None)
         | Q(chat_session__last_seen_at__lte=quiet)
     )

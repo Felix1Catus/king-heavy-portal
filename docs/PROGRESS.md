@@ -844,3 +844,30 @@ the reply rate divides by the whole set (D-223); "no thanks" counts as a reply u
 the site's bare address is still "not found"; the "alerts failed" notice on lead pages is stage b.
 **Not tested:** Twilio or Postmark for real; WebKit; several workers claiming at once; migrating a
 database that already holds data; a large audience.
+
+## Facebook Messenger (the owner's request, 26 December)
+
+A message to the company's Page runs the published website chat and makes a lead with source
+"Messenger", with the usual alerts. New app `apps/messenger`; "Messenger chats" and "Messenger
+settings" under Web chat. Off until an Admin turns it on. Setup: `RUNBOOK.md`, "Connect Facebook
+Messenger". Decisions D-230 to D-237, open questions M1 to M4.
+
+A review by three readers reported 30 things; 28 were confirmed on checking, 1 was a matter of
+choice (also done) and 1 was rejected (a date typed without a year means the next one). The
+confirmed ones are fixed, each kind with a test. Among them: an alert for "talk to a person" could be
+swallowed by an earlier alert for the same chat, queued replies went out after Messenger was
+switched off, and deleting a person kept their transcripts.
+
+A second check of those fixes reported 15 more (some the same one seen twice); all are fixed. Most
+came from several separate rules for "somebody wants a person", which are now one. A last attempt
+to break that rule found 8 more, each with a failing test; all are fixed. Among them: five taps
+could text the main number five times, and a request made while another app held the conversation
+reached nobody.
+
+**Tested:** the non-browser suite (2170 tests, 2 skipped) and 55 Chromium browser tests on this code
+merged with stage d, one browser test new for the two Messenger screens (connect panel, page menu
+button, marking a tester with password and code, no CSP violation); lint, import contracts,
+migration and production checks as CI runs them. All against a pretend Meta.
+
+**Not tested:** anything against the real Facebook (webhook delivery, sending, the page menu, App
+Review, Business Verification), a phone's Messenger app, WebKit.

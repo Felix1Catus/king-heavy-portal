@@ -1,0 +1,19 @@
+<div class="border border-base-200 dark:border-base-800 rounded-default p-4 mb-4">
+  <strong>Connection to the Facebook Page</strong>
+  <p>In your Meta app, under Messenger, set this as the webhook Callback URL:</p>
+  <p><code class="break-all select-all">{{ webhook_url }}</code></p>
+  <p>Subscribe the Page to: messages, messaging_postbacks, messaging_referrals, message_echoes, standby, messaging_handovers.</p>
+  <ul class="my-2">
+    {% for label, saved in keys %}
+      <li>{% if saved %}Saved{% else %}<strong>Missing</strong>{% endif %}: {{ label }}</li>
+    {% endfor %}
+  </ul>
+  {% if not live %}<p><strong>This server is not set to live</strong>, so nothing is sent to Facebook.</p>{% endif %}
+  {% if test_mode %}<p>Test mode is on, so only the people marked as testers under Messenger chats are answered.</p>{% endif %}
+  {% if paused %}<p><strong>Sending is paused</strong> in Company settings, so nobody is answered.</p>{% endif %}
+  <form method="post" action="{% url 'admin:messenger_messengersettings_page_menu' %}" class="mt-2">
+    {% csrf_token %}
+    <button type="submit" class="bg-primary-600 text-white font-semibold rounded-default px-3 py-1 cursor-pointer">Set up the Page's menu</button>
+  </form>
+  <p class="mt-2">That adds the "Get Started" button and a menu with "Get a quote" and "Talk to a person". Press it once after saving the Page access token.</p>
+</div>

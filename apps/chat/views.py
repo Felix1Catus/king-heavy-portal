@@ -6,7 +6,7 @@ because htmx does not show the body of an error status.
 
 import logging
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
 
@@ -20,10 +20,8 @@ from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_safe
 
-from apps.core import normalize
 from apps.core.activity import client_ip
 from apps.core.models import SiteSettings
-from chatengine import engine
 from chatengine.types import Agree, Answer, Back, Confirm, Handover, Press, Restart, Skip
 
 from . import limits, service, turnstile
@@ -177,22 +175,6 @@ def _event(post):
             }[kind](seq=seq)
 
 
-def _too_many_for_number(event, session_pk=None):
-    """One phone number is taken in only so many chats a day."""
-    if not isinstance(event, Answer):
-        return False
-    # Read as the engine reads it, or padding the number would slip past the limit.
-    text = engine.typed_text(event.text)
-    if len(text) > 60:
-        return False
-    number = normalize.phone(text)
-    if number is None:
-        return False
-    since = datetime.now(UTC) - timedelta(days=1)
-    others = ChatSession.objects.filter(phone=number.e164, created_at__gte=since)
-    return others.exclude(pk=session_pk).count() >= settings.CHAT_SESSIONS_PER_PHONE_DAY
-
-
 TRY_LATER = "That was a lot of tries. Please wait a few minutes, or call us."
 HAVE_IT = "We already have your request for this number. Please call us."
 
@@ -246,7 +228,7 @@ def start(request):
         key, 86400, settings.CHAT_STARTS_PER_DAY
     ):
         return _notice(request, TRY_LATER, reset=True)
-    if _too_many_for_number(event):
+    if limits.too_many_for_number(event):
         return _notice(request, HAVE_IT)
     if not turnstile.passed(post.get("cf-turnstile-response", ""), ip):
         return _notice(
@@ -301,7 +283,7 @@ def event(request):
     failures = f"chat.fail.{session.pk}"
     if limits.count(failures, session.created_at) >= settings.CHAT_FAILURES_PER_SESSION:
         return _gone(request, "Please call us and we will take your request.", again=False)
-    if _too_many_for_number(what, session.pk):
+    if limits.too_many_for_number(what, session.pk):
         return _notice(request, HAVE_IT)
     turn = service.submit(token, what, client_ip(request), request.headers.get("User-Agent", ""))
     if turn is None:

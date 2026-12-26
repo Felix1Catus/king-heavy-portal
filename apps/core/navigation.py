@@ -21,7 +21,7 @@ SECTIONS = {
 
 # Which section each model's screens belong to. A model not named here is under Settings.
 CAMPAIGN_APPS = {"contacts", "taggit", "imports", "consent", "messaging"}
-WEB_CHAT_APPS = {"catalog", "leads"}
+WEB_CHAT_APPS = {"catalog", "leads", "messenger"}
 
 
 def section_of(opts):
@@ -96,6 +96,8 @@ def _web_chat(request):
         _screen(request, "Prices", "sell", "catalog.Price"),
         _screen(request, "Delivery zones", "local_shipping", "catalog.DeliveryZone"),
         _screen(request, "ZIP codes", "pin_drop", "catalog.ZipCode"),
+        _screen(request, "Messenger chats", "chat_bubble", "messenger.MessengerThread"),
+        _screen(request, "Messenger settings", "forum", "messenger.MessengerSettings"),
     ]
 
 

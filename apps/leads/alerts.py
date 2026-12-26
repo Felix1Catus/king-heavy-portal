@@ -153,10 +153,14 @@ def _tell_everyone(prefix, lead, kind, wording, site):
             _failed(key, lead, kind, channel, address, type(error).__name__)
 
 
-def _bundle(what, site, text):
+LEADS_TAB = ("Open the Leads tab", "admin:leads_lead_changelist")
+MESSENGER_LIST = ("Open Messenger chats", "admin:messenger_messengerthread_changelist")
+
+
+def _bundle(what, site, text, where=LEADS_TAB):
     """One message for a whole hour's flood, instead of one for every lead."""
     prefix = f"alert:{what}:{timezone.now():%Y%m%d%H}"
-    body = f"{text} Open the Leads tab: {_link('admin:leads_lead_changelist')}"
+    body = f"{text} {where[0]}: {_link(where[1])}"
     _tell_everyone(
         prefix, None, Alert.Kind.BUNDLE, lambda channel: (_subject(channel, text), body), site
     )
@@ -174,6 +178,26 @@ def _with_details(pk):
     return Lead.objects.select_related("equipment").prefetch_related("attachments").filter(pk=pk)
 
 
+def tell_team(key, text, *, many=False):
+    """Tell everyone about somebody who is no lead yet, such as a Messenger chat left waiting.
+
+    `many` sends one summary for the hour instead, when the caller has already told of too many.
+    """
+    site = SiteSettings.load()
+    if many:
+        words = "Many Messenger chats are waiting for an answer."
+        _bundle("bundle-inbox", site, words, MESSENGER_LIST)
+        return
+    body = f"{text} {_link(MESSENGER_LIST[1])}"
+    _tell_everyone(
+        f"alert:inbox:{key}",
+        None,
+        Alert.Kind.INBOX,
+        lambda channel: (_subject(channel, text), body),
+        site,
+    )
+
+
 def alert_new_lead(lead_id):
     """Once per lead. `alert_queued_at` is set last, so a run that died is done again."""
     lead = _with_details(lead_id).first()
@@ -186,7 +210,7 @@ def alert_new_lead(lead_id):
         flag = ""
         if lead.wants_person:
             flag = "WANTS A PERSON: "
-        elif lead.source == Lead.Source.CHAT and not lead.complete:
+        elif lead.unfinished_chat:
             flag = "UNFINISHED CHAT: "
         wording = _prefixed(flag, _values(lead, site))
         _tell_everyone(f"alert:{lead.pk}", lead, Alert.Kind.NEW_LEAD, wording, site)

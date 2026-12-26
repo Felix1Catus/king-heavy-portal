@@ -477,7 +477,7 @@ class LeadAdmin(ExportActionMixin, ModelAdmin):
         flags = []
         if lead.wants_person:
             flags.append(("text-orange-600", "Wants a person"))
-        elif lead.source == Lead.Source.CHAT and not lead.complete:
+        elif lead.unfinished_chat:
             flags.append(("text-blue-600", "Unfinished chat"))
         if lead.follow_up_at and lead.follow_up_at <= timezone.now():
             flags.append(("text-red-600", "Follow up due"))

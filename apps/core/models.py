@@ -201,6 +201,9 @@ class Secret(models.Model):
         GOOGLE_ADS_KEY = "google_ads_key", "Google Ads lead form key"
         INTAKE_HMAC = "intake_hmac", "Website form signing key"
         INTAKE_HMAC_PREVIOUS = "intake_hmac_previous", "Website form signing key, previous"
+        META_APP_SECRET = "meta_app_secret", "Meta app secret"
+        META_PAGE_TOKEN = "meta_page_token", "Facebook Page access token"
+        META_VERIFY_TOKEN = "meta_verify_token", "Meta webhook verify token"
 
     name = models.CharField(max_length=50, unique=True, choices=Name)
     ciphertext = models.BinaryField()

@@ -110,7 +110,7 @@ def _values(session, lead, site):
         "phone": alerts._readable(answers.get("phone", "")),
         "email": answers.get("email", ""),
         "notes": answers.get("note", ""),
-        "source": Lead.Source.CHAT.label,
+        "source": _source(session).label,
         "machine": machine.name if machine else "",
         "attachments": ", ".join(
             Attachment.objects.filter(code__in=codes).values_list("name", flat=True)
@@ -123,6 +123,12 @@ def _values(session, lead, site):
         ),
         "delivery": dict(Lead.Fulfilment.choices).get(answers.get("delivery"), ""),
     }
+
+
+def _source(session):
+    """Where this chat's lead comes from. The editor's test chat passes no channel."""
+    messenger = getattr(session, "channel", "") == ChatSession.Channel.MESSENGER
+    return Lead.Source.MESSENGER if messenger else Lead.Source.CHAT
 
 
 def _words(channel, subject, body, values):

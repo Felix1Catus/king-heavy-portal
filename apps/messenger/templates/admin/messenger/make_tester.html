@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block content %}
+  <p class="mb-4">The portal will answer these people even while test mode is on. Mark only your own team's accounts.</p>
+  <ul class="mb-4">
+    {% for thread in threads %}<li>{{ thread }}</li>{% endfor %}
+  </ul>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="make_tester">
+    <input type="hidden" name="apply" value="1">
+    {% for thread in threads %}<input type="hidden" name="_selected_action" value="{{ thread.pk }}">{% endfor %}
+    {% include "unfold/helpers/form_errors.html" with errors=form.non_field_errors %}
+    {% for field in form %}
+      {% include "unfold/helpers/field.html" with field=field %}
+    {% endfor %}
+    {% component "unfold/components/button.html" with submit=1 %}Mark as tester{% endcomponent %}
+  </form>
+{% endblock %}
