@@ -6,6 +6,7 @@ less in closed groups.
 """
 
 from django.apps import apps
+from django.conf import settings
 from django.contrib import admin
 from django.urls import reverse
 
@@ -14,7 +15,7 @@ SECTIONS = {WEB_CHAT: "Web chat", CAMPAIGNS: "SMS & email campaigns", SETTINGS: 
 
 # Which section each model's screens belong to. A model not named here is under Settings.
 CAMPAIGN_APPS = {"contacts", "taggit", "imports", "consent", "messaging"}
-WEB_CHAT_APPS = {"catalog"}
+WEB_CHAT_APPS = {"catalog", "leads"}
 
 
 def section_of(opts):
@@ -52,8 +53,24 @@ def _test_mode(request):
     }
 
 
+def _money(request):
+    """Spend against money back, for whoever may see what was spent."""
+    if not _can(request, "leads.Spend"):
+        return None
+    return {
+        "title": "Money",
+        "icon": "monitoring",
+        "link": reverse("admin:leads_spend_money"),
+        "hint": "Spend, rentals and which leads converted",
+    }
+
+
 def _web_chat(request):
     return [
+        _screen(request, "Leads", "person_add", "leads.Lead"),
+        _money(request),
+        _screen(request, "Spend", "payments", "leads.Spend"),
+        _screen(request, "Team alerts", "notifications", "leads.Alert"),
         _screen(request, "Machines", "front_loader", "catalog.Equipment"),
         _screen(request, "Attachments", "construction", "catalog.Attachment"),
         _screen(request, "Prices", "sell", "catalog.Price"),
@@ -139,8 +156,53 @@ def sidebar(request):
     return groups
 
 
-def _start_here(request):
-    """What to do first, on the home page."""
+def _uncontacted(request):
+    """How many leads still wait for a first contact, or None for whoever may not see them."""
+    if not _can(request, "leads.Lead"):
+        return None
+    lead = apps.get_model("leads.Lead")
+    return lead.objects.filter(lead.uncontacted()).count()
+
+
+def _website_chat(request):
+    """The chat's practice page, for whoever works its leads."""
+    if not _can(request, "leads.Lead"):
+        return None
+    return {
+        "title": "Website chat",
+        "icon": "chat",
+        "link": reverse("chat:test"),
+        "hint": "Live: try it on a practice page",
+    }
+
+
+def _failed_alerts(request):
+    """A warning when the team was not told of something, or None."""
+    if not _can(request, "leads.Alert"):
+        return None
+    failed = apps.get_model("leads.Alert").recent_failures()
+    count = failed.count()
+    if not count:
+        return None
+    what = "1 alert to the team" if count == 1 else f"{count} alerts to the team"
+    return {
+        "title": f"{what} failed in the last week",
+        "text": "Somebody may not have heard of a lead. Check the Leads tab, then see why.",
+        "action": "See why",
+        "link": reverse("admin:leads_alert_changelist") + "?status__exact=failed",
+    }
+
+
+def _start_here(request, waiting):
+    """What to do first, on the home page. A waiting customer comes before everything else."""
+    if waiting:
+        leads = "1 lead is" if waiting == 1 else f"{waiting} leads are"
+        return {
+            "title": f"{leads} not contacted yet",
+            "text": "Call or email them now. The longer they wait, the less likely they rent.",
+            "action": "Open leads",
+            "link": reverse("admin:leads_lead_changelist") + "?contacted=no",
+        }
     if not _can(request, "contacts.Contact"):
         return None
     contacts = apps.get_model("contacts.Contact").objects.filter(merged_into=None)
@@ -164,9 +226,53 @@ def _start_here(request):
     }
 
 
+def _gaps(request):
+    """What still has to be set before a customer can reach the team, for whoever can set it."""
+    if not _can(request, "core.SiteSettings"):
+        return []
+    row = apps.get_model("core.SiteSettings").load()
+    gaps = []
+    if settings.PROVIDER_EMAIL != "live":
+        gaps.append("Nobody is emailed: no real email provider is on. Watch the Leads tab.")
+    elif not (row.email_from_alerts and _has_key("postmark_server_token")):
+        gaps.append("Nobody is emailed: save the Postmark key and the alerts sender email.")
+    if row.test_mode or settings.FORCE_TEST_MODE:
+        TestAddress = apps.get_model("core.TestAddress")
+        users = apps.get_model("accounts.User").objects.filter(is_active=True).order_by("email")
+        extra = row.alert_extra_emails or []
+        missed = [
+            address
+            for address in [*users.values_list("email", flat=True), *extra]
+            if not TestAddress.has("email", address.casefold())
+        ]
+        if missed:
+            gaps.append(
+                "Test mode is on, so these get no alert until they are added to the test "
+                f"addresses: {', '.join(missed)}."
+            )
+    if not (row.alert_main_number and row.alert_main_number_tested_at):
+        gaps.append("No alert text is sent: set the main number and send the test alert.")
+    if not row.office_phone:
+        gaps.append("The chat shows no phone number: add the office phone.")
+    if not row.frame_ancestors:
+        gaps.append("The chat will not load on the website: add it to the sites that may show it.")
+    if not row.privacy_url:
+        gaps.append("Add the privacy policy address, which the chat links to.")
+    return gaps
+
+
+def _has_key(name):
+    return apps.get_model("core.Secret").objects.filter(name=name).exists()
+
+
 def home(request):
-    start = _start_here(request)
+    waiting = _uncontacted(request)
+    start = _start_here(request, waiting)
+    leads = f"{waiting} not contacted yet" if waiting else "Everyone has been contacted"
     web_chat = [
+        _screen(request, "Leads", "person_add", "leads.Lead", leads),
+        _money(request),
+        _website_chat(request),
         _screen(
             request, "Machines", "front_loader", "catalog.Equipment", "What the chat will offer"
         ),
@@ -206,6 +312,8 @@ def home(request):
     web_chat = [item for item in web_chat if item]
     return {
         "start": start,
+        "failed_alerts": _failed_alerts(request),
+        "gaps": _gaps(request),
         "sections": [
             {
                 "key": WEB_CHAT,
@@ -215,12 +323,6 @@ def home(request):
                 "actions": web_chat,
                 "coming": [
                     ("account_tree", "Chat flow editor", "Decide what the chat asks and answers."),
-                    ("chat", "Website chat", "The chat window on the company website."),
-                    (
-                        "person_add",
-                        "Leads",
-                        "From the website chat, Facebook Messenger and Google Ads.",
-                    ),
                 ],
             },
             {

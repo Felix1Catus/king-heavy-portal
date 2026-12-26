@@ -22,8 +22,8 @@ uv run python manage.py createsuperuser
 uv run python manage.py runserver
 ```
 
-In two more terminals, each after `export UV_ENV_FILE=.env.local`, start the background workers (the
-import needs them):
+In two more terminals, each after `export UV_ENV_FILE=.env.local`, start the background workers (lead
+alerts and the import need them):
 
 ```bash
 uv run python manage.py procrastinate worker --name=rt --queues=alerts,default --concurrency=4

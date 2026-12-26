@@ -1,0 +1,55 @@
+<div id="screen" data-token="{{ token }}" data-lead="{{ lead_ref }}">
+{% if final %}
+{% if office %}<a class="choice call" href="tel:{{ office.0 }}" target="_top">Call {{ office.1 }}</a>{% endif %}
+<button type="button" class="tool" data-restart>Start a new request</button>
+{% else %}
+<form method="post" action="{% if token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-post="{% if token %}{% url 'chat:event' %}{% else %}{% url 'chat:start' %}{% endif %}" hx-target="#screen" hx-swap="outerHTML" hx-sync="this:drop" hx-disabled-elt="#screen button" {% if not token and turnstile_key %}hx-include="[name='cf-turnstile-response']" {% endif %}novalidate>
+{% if token %}
+<input type="hidden" name="t" value="{{ token }}">
+<input type="hidden" name="seq" value="{{ seq }}">
+{% else %}
+<input type="hidden" name="version" value="{{ version.pk }}">
+<input type="hidden" name="seq" value="{{ seq }}">
+{% for name, value in carried.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+{% endif %}
+<div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="{{ honeypot }}" tabindex="-1" autocomplete="off"></label></div>
+<fieldset>
+<legend class="sr">{{ view.text }}</legend>
+{% if view.kind == "consent" and has_boxes %}
+<p class="hint">
+{% if site.terms_url %}<a href="{{ site.terms_url }}" target="_blank" rel="noopener">Texting terms</a>{% endif %}
+{% if site.privacy_url %}<a href="{{ site.privacy_url }}" target="_blank" rel="noopener">Privacy policy</a>{% endif %}
+</p>
+{% endif %}
+{% for control in view.controls %}
+{% if control.type == "button" %}
+<button class="choice" name="type" value="press:{{ control.id }}">{{ control.label }}</button>
+{% elif control.type == "check" %}
+<label class="tick"><input type="checkbox" name="chosen" value="{{ control.id }}"> <span>{{ control.label }}</span></label>
+{% elif control.type == "box" %}
+<label class="tick"><input type="checkbox" name="ticked" value="{{ control.id }}"> <span>{{ control.label }}</span></label>
+{% elif control.type == "input" %}
+{% include "chat/input.html" %}
+{% elif control.type == "submit" %}
+{% if view.kind == "menu" %}
+<button class="primary" name="type" value="press:{{ control.id }}">{{ control.label }}</button>
+{% else %}
+<button class="primary" name="type" value="answer">{{ control.label }}</button>
+{% endif %}
+{% elif control.type == "skip" %}
+<button class="choice" name="type" value="skip">{{ control.label|default:"Skip" }}</button>
+{% elif control.type == "agree" %}
+<button class="primary" name="type" value="agree">{{ control.label }}</button>
+{% elif control.type == "confirm" %}
+<button class="primary" name="type" value="confirm">{{ control.label }}</button>
+{% endif %}
+{% endfor %}
+</fieldset>
+<div class="tools">
+{% if view.can_back %}<button class="tool" name="type" value="back">Back</button>{% endif %}
+{% if can_restart %}<button class="tool" name="type" value="restart">Start over</button>{% endif %}
+{% if can_hand_over %}<button class="tool" name="type" value="handover">Talk to a person</button>{% endif %}
+</div>
+</form>
+{% endif %}
+</div>

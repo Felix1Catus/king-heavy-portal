@@ -4,6 +4,7 @@ import logging
 
 from auditlog.admin import LogEntryAdmin
 from auditlog.models import LogEntry
+from django.apps import apps
 from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied
@@ -47,9 +48,13 @@ def environment(request):
         )
         if shown
     ]
+    # apps.get_model, because core knows nothing of leads otherwise.
+    failed = apps.get_model("leads", "Alert").recent_failures().exists()
+    if failed:
+        flags.insert(0, "ALERTS FAILED")
     if not flags:
         return None
-    return [" · ".join(flags), "danger" if row.sending_paused else "warning"]
+    return [" · ".join(flags), "danger" if row.sending_paused or failed else "warning"]
 
 
 def tell_owner(subject, message):
@@ -95,6 +100,7 @@ class SiteSettingsAdmin(ModelAdmin):
                     "alert_extra_emails",
                     "partial_lead_minutes",
                     "alert_bundle_over_per_hour",
+                    "follow_up_reminder_minutes",
                 )
             },
         ),
@@ -295,12 +301,26 @@ class TestAddressAdmin(ModelAdmin):
         super().delete_queryset(request, queryset)
 
 
+def _google_ads_url():
+    return settings.PUBLIC_BASE_URL + reverse("hooks:google_ads_lead_form")
+
+
 @admin.register(Secret)
 class SecretAdmin(ModelAdmin):
     """Provider connections. A key can be saved, replaced or removed, never read."""
 
     form = SecretForm
     list_display = ("name_shown", "saved")
+    list_before_template = "admin/core/secret/google_ads.html"
+    change_form_before_template = "admin/core/secret/google_ads.html"
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {**(extra_context or {}), "google_ads_url": _google_ads_url()}
+        return super().changelist_view(request, extra_context)
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        extra_context = {**(extra_context or {}), "google_ads_url": _google_ads_url()}
+        return super().changeform_view(request, object_id, form_url, extra_context)
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change=change, **kwargs)

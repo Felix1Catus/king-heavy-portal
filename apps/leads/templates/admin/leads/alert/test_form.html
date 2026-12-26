@@ -1,0 +1,7 @@
+<p class="mb-4">Every active user is emailed about each new lead, and the main number is texted. The main number gets texts only after a test text to it has gone.</p>
+{% if may_test %}
+  <form method="post" action="{% url 'admin:leads_alert_test' %}" class="mb-4">
+    {% csrf_token %}
+    <button type="submit" class="bg-primary-600 text-white font-semibold rounded-default px-3 py-1 cursor-pointer">Send test alert</button>
+  </form>
+{% endif %}

@@ -651,6 +651,51 @@ tests; screenshots of the home page and sidebar at desktop and phone widths.
 **Open:** for a person who skipped, the password alone is enough to add an authenticator and then
 lift a safeguard (D-102). No Messenger or Google Ads connector is built yet (stage b).
 
+## Stage b: website chat, leads and team alerts (first working path, 25 December)
+
+Built: tasks B1 to B8, B10, B12 and B13; B9 without real Turnstile keys; B11 in part (D-110); a Google
+Ads lead form webhook (D-124). A visitor chats, a lead is saved, the team is told and staff work it
+under Leads. Made-up data only; nothing was sent to anyone.
+
+Fixes from two reviews of the stage b work: a padded phone number no longer passes the 5-a-day limit;
+a deeply nested or keyless Google Ads post no longer mails errors; a lead with an unreadable phone can
+be worked; with no consent wording the consent screen is skipped; new wording is shown before a tick
+counts; a chat stops at 300 lines; a later request for a person or a sent request alerts again;
+alert email goes through Postmark when `PROVIDER_EMAIL=live`; the alert says more; the home page lists
+what is unset; the lead list and page show the job on a phone; decision numbers are unique.
+
+**Tested** (`pytest`, this container, PostgreSQL 18 in Docker): 1458 non-browser tests and 25 Chromium
+browser tests pass; ruff format and check, import contracts, `makemigrations --check`,
+`lintmigrations`, `check --deploy` with production settings and the vendored-file checksums pass.
+Screenshots (`stage-b-*.png`) were taken at phone and desktop widths.
+
+**Not tested:** Postmark itself (only its HTTP answers, stubbed); any real text; real phones, Safari,
+Firefox and WebKit; a screen reader; the compose stack and the Caddy changes; the demo server;
+`pip-audit`; load.
+
+**Stage b still lacks:**
+- Alert texts (Twilio adapter, B14): with `PROVIDER_SMS=live` they fail as `not_configured`.
+- Delivery and bounce reports for email (rest of B15), STOP and replies (B16), reconcile (B17).
+- The website quote form (B18, B19, B22): it does not reach the Leads tab.
+- Live setup and the check on real phones (B21): Postmark account, DNS, consent wording, Turnstile
+  keys, the script tag on the website (`RUNBOOK.md`, "Put the website chat in front of visitors").
+- The full phone suite of B20 (every path on WebKit with axe).
+- Not built from the reviews: sending a failed alert again; name and need after "Something else"
+  (`OPEN.md` 11); phone earlier in the flow (`OPEN.md` 10); staff alerts past the test list
+  (`OPEN.md` 9).
+
+## Lead outcomes and the Money page
+
+Statuses now include Pending, Inquiring only and Converted (was Won). Converting records who, when
+and an optional rental amount. Spend is typed under Web chat, Spend; the Money page sets it against
+the rentals of the leads received in the same period. A ZIP is "outside our list" only once a ZIP
+list is loaded.
+
+**Tested:** `tests/db/test_money.py`, the role matrix, the Leads tab and home page tests, and the
+Leads browser test at 1440 and 390 wide in Chromium.
+
+**Not tested:** real phones and WebKit outside CI.
+
 ## Towbook import by sign-in (owner's request, 25 December)
 
 A page under Import from Towbook signs in with the person's own Towbook user, a job reads the call

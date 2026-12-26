@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Chat test page</title>
+<link rel="stylesheet" href="{% static 'chat/test.css' %}">
+</head>
+<body>
+<h1>Chat test page</h1>
+<p>This stands in for the website. Tap <strong>Get a quote</strong> and chat as a visitor would.
+What you send here is saved as a real lead, so use made-up details or your own.</p>
+<p>To try how an advert click is recorded, open
+<a href="?utm_source=google&amp;utm_medium=cpc&amp;gclid=TEST-123">this address</a> before chatting.</p>
+<p><a id="khe-call" href="tel:{% if office %}{{ office.0 }}{% else %}+19045550100{% endif %}">Call {% if office %}{{ office.1 }}{% else %}(904) 555-0100{% endif %}</a></p>
+<p id="lead-event" role="status"></p>
+<script src="{% static 'chat/test.js' %}"></script>
+<script async src="{% url 'chat:widget' %}" data-fallback="khe-call"></script>
+</body>
+</html>

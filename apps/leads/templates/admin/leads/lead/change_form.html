@@ -1,0 +1,123 @@
+{% extends "admin/change_form.html" %}
+
+{% block form_before %}
+  {% if lead %}
+    <div class="border border-base-200 dark:border-base-800 rounded-default p-4 mb-4 flex flex-col gap-3">
+      <div class="flex flex-row flex-wrap gap-4 items-center">
+        {% if waited %}
+          <strong class="text-red-600">Not contacted yet: waiting {{ waited }}</strong>
+        {% elif lead.first_contacted_at %}
+          <span>First contacted {{ lead.first_contacted_at|date:"N j, Y, P" }}</span>
+        {% endif %}
+        {% if lead.wants_person %}<strong class="text-orange-600">Wants a person</strong>{% endif %}
+        {% for href, text in links %}
+          <a class="underline font-semibold" href="{{ href }}">{{ text }}</a>
+        {% endfor %}
+      </div>
+
+      {% if has_change_permission %}
+        {# Its own form, so that Enter in the amount box converts and never presses "Mark lost". #}
+        <form method="post" action="{% url 'admin:leads_lead_mark' lead.pk %}" class="flex flex-row flex-wrap gap-2 items-center">
+          {% csrf_token %}
+          <input type="text" inputmode="decimal" name="rental_amount" maxlength="14" placeholder="Rental $" aria-label="Rental amount in dollars"
+                 class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
+          <button type="submit" name="status" value="converted" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark converted</button>
+        </form>
+        <form method="post" action="{% url 'admin:leads_lead_mark' lead.pk %}" class="flex flex-row flex-wrap gap-2 items-center">
+          {% csrf_token %}
+          {# The first button is the one Enter in the reason box presses. #}
+          <input type="text" name="loss_reason" maxlength="200" placeholder="Why lost (optional)" aria-label="Why lost"
+                 class="border border-base-200 dark:border-base-700 dark:bg-base-900 rounded-default px-3 py-1">
+          {% for value, label in marks reversed %}
+            {% if value != "converted" %}
+              <button type="submit" name="status" value="{{ value }}" class="border border-base-200 dark:border-base-700 rounded-default px-3 py-1 font-semibold cursor-pointer">Mark {{ label|lower }}</button>
+            {% endif %}
+          {% endfor %}
+        </form>
+      {% endif %}
+
+      {% if lead.converted_at %}
+        <p class="font-semibold">Converted {{ lead.converted_at|date:"N j, Y, P" }}{% if lead.converted_by %} by {{ lead.converted_by }}{% endif %}{% if lead.rental_amount is not None %}, ${{ lead.rental_amount }}{% else %}, no rental amount yet{% endif %}.</p>
+      {% endif %}
+
+      <p class="font-semibold">
+        {{ lead.equipment.name|default:"Machine not chosen" }}{% for attachment in lead.attachments.all %}{% if forloop.first %} with {% else %}, {% endif %}{{ attachment.name|lower }}{% endfor %}.
+        {% if lead.operator %}Operator: {{ lead.operator|capfirst }}.{% endif %}
+        {% if lead.fulfilment %}{{ lead.get_fulfilment_display }}.{% endif %}
+        {% if lead.zip %}ZIP {{ lead.zip }}{% if lead.zip_unknown %} (outside our list){% endif %}.{% endif %}
+        {% if lead.start_at %}From {{ lead.start_at|date:"D M j, g:i A" }}{% if lead.end_at %} to {{ lead.end_at|date:"D M j, g:i A" }}{% endif %}.{% endif %}
+      </p>
+      {% if lead.job_notes %}<p>{{ lead.job_notes|linebreaksbr }}</p>{% endif %}
+
+      <p>
+        Received {{ lead.created_at|date:"N j, Y, P" }} from {{ lead.get_source_display|lower }}.
+        {% if lead.contact %}
+          Contact: <a class="underline" href="{% url 'admin:contacts_contact_change' lead.contact.pk %}">{{ lead.contact }}</a>.
+        {% else %}
+          No contact has this phone or email.
+        {% endif %}
+        {% if lead.page_url %}Page: {{ lead.page_url }}{% endif %}
+      </p>
+
+      {% if near %}
+        <div>
+          <strong>May be the same customer</strong>
+          <ul>
+            {% for contact, merge in near %}
+              <li>
+                <a class="underline" href="{% url 'admin:contacts_contact_change' contact.pk %}">{{ contact }}</a>
+                {% if merge %}(<a class="underline" href="{{ merge }}">merge</a>){% endif %}
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  {{ block.super }}
+  {% if lead %}
+    <section class="border border-base-200 dark:border-base-800 rounded-default p-4 mt-4 flex flex-col gap-3" aria-label="Alerts and consent">
+      <div>
+        <strong>Alerts to the team</strong>
+        <ul>
+          {% for alert in alerts %}
+            <li{% if alert.status == "failed" %} class="text-red-600"{% endif %}>
+              {{ alert.get_kind_display }} to {{ alert.address|default:"the main number" }}:
+              {{ alert.get_status_display|lower }}{% if alert.why %} ({{ alert.why }}){% endif %}
+            </li>
+          {% empty %}
+            <li>{% if lead.alert_queued_at %}Included in a summary alert, or not needed.{% else %}Not sent yet.{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div>
+        <strong>Consent</strong>
+        <ul>
+          {% for box, event in boxes %}
+            <li>{{ box }}: {{ event.box_checked|yesno:"ticked,not ticked" }}, wording version {{ event.text.version }}, {{ event.occurred_at|date:"N j, Y, P" }}</li>
+          {% empty %}
+            <li>No consent box on record.</li>
+          {% endfor %}
+          {% for row in opt_outs %}
+            <li class="text-red-600">Opted out: {{ row.address }} ({{ row.get_reason_display }})</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+  {% endif %}
+  {% if transcript %}
+    <section class="border border-base-200 dark:border-base-800 rounded-default p-4 mt-4" aria-label="Chat transcript">
+      <h2 class="font-semibold mb-2">Chat transcript</h2>
+      <ul class="flex flex-col gap-2">
+        {% for message in transcript %}
+          <li><strong>{{ message.get_role_display }}</strong> <small>{{ message.at|date:"P" }}</small><br>{{ message.text|linebreaksbr }}</li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+{% endblock %}

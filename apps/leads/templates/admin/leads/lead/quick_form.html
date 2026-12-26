@@ -1,0 +1,5 @@
+{% comment %}The "Mark contacted" buttons of the list post this form, so that Enter on a row never presses one.{% endcomment %}
+<form id="lead-quick" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+</form>

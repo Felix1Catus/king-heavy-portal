@@ -60,6 +60,16 @@ _CONSENT_KEPT = [
     *_model("consent.suppression", "view", "add"),
 ]
 
+# Everyone works leads; only an Admin deletes one.
+_LEADS = [
+    *_model("leads.lead", "view", "add", "change"),
+    *_model("leads.leadnote", "view", "add"),
+    *_model("leads.alert", "view"),  # how each alert to the team went
+]
+
+# What leads cost and bring in is for Managers and Admins.
+_MONEY = [*_model("leads.spend", "view", "add", "change", "delete")]
+
 PERMISSIONS = {
     ADMIN: [
         *_MANAGER,
@@ -77,9 +87,12 @@ PERMISSIONS = {
         *_CONTACTS_KEPT,
         *_model("contacts.contact", "delete"),
         *_CONSENT_KEPT,
+        *_LEADS,
+        *_model("leads.lead", "delete"),
+        *_MONEY,
     ],
-    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN],
-    STAFF: _CONTACTS_SEEN,
+    MANAGER: [*_MANAGER, *_CONTACTS_KEPT, *_CONSENT_SEEN, *_LEADS, *_MONEY],
+    STAFF: [*_CONTACTS_SEEN, *_LEADS],
 }
 
 
