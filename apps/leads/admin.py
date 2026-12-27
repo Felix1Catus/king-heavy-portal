@@ -608,6 +608,6 @@ class AlertAdmin(ModelAdmin):
         activity.log("alerts.test_sent", request=request)
         text = f"Test alert queued to your email{' and the main number' if count > 1 else ''}."
         if count == 1:
-            text += " No main number is set in Company settings."
+            text += " No main number is set under Connect your accounts."
         self.message_user(request, text + " Reload in a few seconds to see how it went.")
         return redirect("admin:leads_alert_changelist")

@@ -222,8 +222,8 @@ TIME_ZONE = "UTC"  # stored times are UTC; business rules use America/New_York
 USE_I18N = True
 USE_TZ = True
 
-# The public chat (apps/chat). Turnstile is on only when the site key is set here and the secret
-# key is saved under provider keys.
+# The public chat (apps/chat). Turnstile is on only when a site key is set (here, or in the portal
+# under Connect your accounts, which wins) and the secret key is saved under provider keys.
 TURNSTILE_SITE_KEY = env("TURNSTILE_SITE_KEY")
 TURNSTILE_HOSTNAME = env("TURNSTILE_HOSTNAME")
 TURNSTILE_ACTION = env("TURNSTILE_ACTION", "chat-start")

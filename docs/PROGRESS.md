@@ -872,6 +872,19 @@ migration and production checks as CI runs them. All against a pretend Meta.
 **Not tested:** anything against the real Facebook (webhook delivery, sending, the page menu, App
 Review, Business Verification), a phone's Messenger app, WebKit.
 
+## Connect your accounts (the owner's request, 27 December)
+
+One page under Settings with a box for every value or key that waits on the owner, grouped by task,
+with what is missing at the top, steps, webhook addresses, consent wording status and a verify token
+to copy. New optional settings: EIN and Turnstile site key. Change history does not keep the
+EIN (D-242). Decisions D-240 to D-247; `RUNBOOK.md`, "Connect your accounts".
+
+**Tested:** `tests/db/test_connect.py` (boxes, saving each part, EIN check, write-only keys, no
+values in logs, activity, change history or an error report, permissions, no authenticator app);
+rows in the role, sidebar and home tests; `tests/browser/test_connect_screens.py` at 1280 and 390
+wide in Chromium, no CSP violation, screenshots looked at (`SHOTS=folder`).
+**Not tested:** WebKit; any real provider account; the providers' screens against the steps.
+
 ## Towbook import: practice mode asks for no login (27 December)
 
 The owner typed their Towbook login into the practice page on the demo and got made-up people. In

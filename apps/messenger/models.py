@@ -4,6 +4,9 @@ A person is known here by the id Meta gives them for this Page (the PSID). What 
 kept in the chat's transcript; the copy that arrived from Meta is emptied once it has been used.
 """
 
+import re
+
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
@@ -54,6 +57,12 @@ class MessengerSettings(models.Model):
 
     def __str__(self):
         return "Messenger settings"
+
+    def clean(self):
+        self.page_id = self.page_id.strip()
+        # A wrong id would make every message be ignored.
+        if self.page_id and not re.fullmatch(r"[0-9]+", self.page_id):
+            raise ValidationError({"page_id": "The Page ID is a number, not the Page's name."})
 
     @classmethod
     def load(cls):

@@ -104,7 +104,7 @@ class GuardedEmailBackend(BaseEmailBackend):
             return 0
         token = secrets.get(Secret.Name.POSTMARK_SERVER_TOKEN)
         if not token:
-            raise MailNotSent("no Postmark server token is saved under Provider keys")
+            raise MailNotSent("no Postmark server token is saved under Connect your accounts")
         messages = [_from_our_address(message, row.email_from_alerts) for message in messages]
         try:
             return get_connection(POSTMARK, server_token=token, timeout=10).send_messages(messages)

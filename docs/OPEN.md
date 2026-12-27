@@ -42,8 +42,8 @@ Nothing real can be sent yet. In this order:
    way, on purpose. Start collecting these early.
 2. Twilio and Postmark accounts in the company name (X2), and a server (X3).
 3. The phone carriers' approval of a marketing texting registration. Then, in Company settings: the
-   two Twilio Messaging Services, the two sending numbers and "marketing texts switched on". The keys
-   go under Provider keys.
+   two Twilio Messaging Services, the two sending numbers and the keys under Connect your accounts,
+   then "marketing texts switched on" in Company settings.
 4. For email: the Postmark key, the marketing sender email, its SPF, DKIM and DMARC records, a
    Broadcast stream, the legal company name and postal address, and, to have replies come into the
    portal, a reply domain.
@@ -99,6 +99,12 @@ already has this number.
 
 X5 (lawyer) is not needed for stage a, but no consent box has any effect until an Admin publishes
 wording.
+
+## Connect your accounts
+
+| # | question or gap | until answered |
+|---|---|---|
+| C1 | The steps on the page for Postmark, Twilio, Meta, Cloudflare and Google Ads have not been checked against those sites' screens today, and their menu names change. | follow the provider's own screens where they differ |
 
 ## Facebook Messenger
 

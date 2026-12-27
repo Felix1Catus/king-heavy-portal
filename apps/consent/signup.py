@@ -51,7 +51,7 @@ def missing():
             needs[channel].append(f'publish the wording "{key.label}" under Consent wording')
     if not site.twilio_service_marketing:
         needs[Channel.SMS].append(
-            "type the Twilio messaging service for marketing in Company settings"
+            "type the Twilio messaging service for offers under Connect your accounts"
         )
     if not site.marketing_sms_enabled:
         needs[Channel.SMS].append("switch on marketing texts in Company settings")

@@ -28,7 +28,14 @@ LEADS = ["Leads", "Team alerts"]
 MONEY = ["Leads", "Money", "Spend", "Team alerts"]
 CATALOG = ["Machines", "Attachments", "Prices", "Delivery zones", "ZIP codes"]
 MESSENGER = ["Messenger chats", "Messenger settings"]
-ADMIN_SETTINGS = ["Company settings", "People", "Roles", "Test addresses", "Provider keys"]
+ADMIN_SETTINGS = [
+    "Connect your accounts",
+    "Company settings",
+    "People",
+    "Roles",
+    "Test addresses",
+    "Provider keys",
+]
 ADMIN_TECHNICAL = ["Activity log", "Change history", "Background jobs"]
 
 BOTH = {"SMS & email campaigns": CAMPAIGNS, "Consent & records": RECORDS}
@@ -40,7 +47,7 @@ SIDEBAR = {
         "Web chat": [*MONEY, EDITOR, *CATALOG, *MESSENGER],
         **BOTH,
         "Equipment returns": [*RETURNS, *REGISTERS],
-        "Settings": [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
+        "Settings": [*ADMIN_SETTINGS[:5], "Test mode", "Provider keys"],
         "Advanced": ["Sign-in addresses", "Authenticator apps", *ADMIN_TECHNICAL],
     },
     "Admin": {
@@ -76,7 +83,7 @@ HOME_LINKS = {
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
         [*CAMPAIGN_CARDS],
         HOME_RETURNS,
-        [*ADMIN_SETTINGS[:4], "Test mode", "Provider keys"],
+        [*ADMIN_SETTINGS[:5], "Test mode", "Provider keys"],
     ),
     "Admin": (
         ["Leads", "Money", "Website chat", EDITOR, "Machines", "Prices", "Delivery zones"],
@@ -185,6 +192,11 @@ def test_the_trail_names_the_section(client, sign_in):
         ("contacts_contact_delete", (ann.pk,), [*campaigns, "Contacts", "Ann", "Delete"]),
         ("contacts_contact_export", (), [*campaigns, "Contacts", "Export"]),
         ("core_sitesettings_change", (1,), ["Home", "Settings", "Company settings"]),
+        (
+            "core_sitesettings_connect",
+            (),
+            ["Home", "Settings", "Connect your accounts"],
+        ),
         ("consent_suppression_changelist", (), [*campaigns, "Do not contact"]),
         ("core_testaddress_changelist", (), ["Home", "Settings", "Test addresses"]),
         ("contacts_group_changelist", (), [*campaigns, "Groups"]),
@@ -206,6 +218,7 @@ def test_the_entry_of_the_page_shown_is_the_only_one_marked(client, sign_in):
         ("imports_importbatch_towbook", "Import from Towbook"),
         ("imports_importbatch_changelist", "Past imports"),
         ("core_sitesettings_test_mode", "Test mode"),
+        ("core_sitesettings_connect", "Connect your accounts"),
     ]:
         marked = [i["title"] for i in links(client.get(reverse(f"admin:{name}"))) if i["active"]]
         assert marked == [title]

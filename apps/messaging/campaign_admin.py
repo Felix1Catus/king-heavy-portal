@@ -84,12 +84,12 @@ WHY = {
     "sms_not_registered": (
         "Offer texts are not switched on yet",
         "The phone carriers must approve the marketing registration; then an Admin types the "
-        "Twilio messaging service for marketing in Company settings and switches marketing texts "
-        "on.",
+        "Twilio messaging service for offers under Connect your accounts and switches marketing "
+        "texts on in Company settings.",
     ),
     "email_not_ready": (
         "Offer emails are not set up yet",
-        "Add the company's legal name and postal address in Company settings.",
+        "Add the company's legal name and postal address under Connect your accounts.",
     ),
     "no_footer": ("The text does not say how to stop", "Add: Reply STOP to opt out."),
     "no_hours": ("Their area code has no allowed sending hour", "Call them instead."),

@@ -1,0 +1,115 @@
+{% extends "admin/base_site.html" %}
+{% comment %}apps/core/connect.py. A key is never in this page; the styles are portal.css.{% endcomment %}
+
+{% block content %}
+<div class="connect">
+  <section class="connect-card" aria-labelledby="missing-title">
+    <h2 id="missing-title">Still missing</h2>
+    {% if missing %}
+      <ul class="connect-missing">
+        {% for group, item in missing %}<li><a href="#{{ group.key }}">{{ group.title }}: {{ item.label }}</a></li>{% endfor %}
+      </ul>
+    {% else %}
+      <p>Every box that is needed has something saved in it.</p>
+    {% endif %}
+    <p><strong>Filling these in does not start real sending.</strong> Real sending is a switch on the server, which you ask for.
+      {% for name, live in server.providers %}{{ name }}: {% if live %}<strong>live</strong>{% else %}practice (nothing leaves){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.
+      {% if server.test_mode %}Test mode is on, so email and texts go only to the test list, and Messenger answers only testers.{% endif %}
+      Where something is already live, what you save here is used at once.</p>
+    {% if may_save_keys and not has_app %}
+      <p class="connect-warning" role="alert">Keys cannot be saved yet: saving a key needs an authenticator app on your sign-in. <a href="{% url 'mfa_activate_totp' %}">Set one up</a>, then come back. Everything else on this page can be saved now.</p>
+    {% elif not may_save_keys %}
+      <p class="connect-warning">You may not save keys. An Admin or the owner can.</p>
+    {% endif %}
+    <p>Each part has its own Save button, and saves only itself. A key is never shown again once saved. To remove one, use <a href="{% url 'admin:core_secret_changelist' %}">Provider keys</a>.</p>
+  </section>
+
+  {% for entry in groups %}
+    <section class="connect-card" id="{{ entry.group.key }}" aria-labelledby="{{ entry.group.key }}-title">
+      <h2 id="{{ entry.group.key }}-title">{{ entry.group.title }}</h2>
+      {% if entry.just_saved %}<p class="connect-saved" role="status">{{ entry.group.title }} saved.</p>{% endif %}
+      <ol class="connect-steps">
+        {% for step in entry.group.steps %}<li>{{ step }}</li>{% endfor %}
+      </ol>
+
+      {% for key, list in addresses.items %}
+        {% if key == entry.group.key %}
+          {% for label, address in list %}
+            <p>{{ label }}:<code class="connect-copy">{{ address }}</code></p>
+          {% endfor %}
+        {% endif %}
+      {% endfor %}
+      {% if entry.group.key == "email" %}
+        <p>In those two, replace USER:PASSWORD with the webhook password kept on the server ({% if server.postmark_password %}one is set{% else %}none is set yet, so Postmark's reports are refused{% endif %}).</p>
+      {% endif %}
+      {% if entry.group.key == "messenger" and may_save_keys and has_app %}
+        <details class="connect-token">
+          <summary>Make me a verify token</summary>
+          <code class="connect-copy">{{ suggested_token }}</code>
+          <p>Keep a copy, put it into the "Webhook verify token" box below and press Save, then paste your copy into the Meta app. A saved token is never shown again, and a new one is offered each time this page opens.</p>
+        </details>
+      {% endif %}
+
+      {% if entry.group.key == "texting" and server.test_mode %}
+        <p><strong>Do this first:</strong> test mode is on, so add the number that receives lead alerts to the <a href="{% url 'admin:core_testaddress_changelist' %}">test list</a> before saving it here. The test list asks for your password and a code from your authenticator app.</p>
+      {% endif %}
+
+      <form method="post" action="{% url 'admin:core_sitesettings_connect' %}#{{ entry.group.key }}" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="group" value="{{ entry.group.key }}">
+        {% if entry.form.errors %}
+          <div class="connect-errors" role="alert">
+            {% if entry.form.kept %}
+              <p>These keys were saved: {{ entry.form.kept|join:", " }}. Nothing else in this part was. Put right what is marked below.</p>
+            {% else %}
+              <p>Nothing in this part was saved. Put right what is marked below{% if entry.form.typed_keys %}, and type the keys again{% endif %}.</p>
+            {% endif %}
+            {% for error in entry.form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+          </div>
+        {% endif %}
+        {% for row in entry.items %}
+          <div class="connect-item">
+            <div class="connect-label">
+              {% if row.field %}<label for="{{ row.field.id_for_label }}">{{ row.item.label }}</label>{% else %}<strong>{{ row.item.label }}</strong>{% endif %}
+              <span class="connect-state connect-{{ row.state }}">{% if row.state == "saved" %}Saved{% elif row.state == "missing" %}Missing{% else %}Optional, empty{% endif %}</span>
+              {% if row.note %}<small>{{ row.note }}</small>{% endif %}
+            </div>
+            {% if row.field %}
+              {{ row.field }}
+              {% for error in row.field.errors %}<p class="connect-errors">{{ error }}</p>{% endfor %}
+            {% elif row.item.is_key and may_save_keys %}
+              <p>The box appears once your sign-in has an authenticator app: <a href="{% url 'mfa_activate_totp' %}">set one up</a>.</p>
+            {% endif %}
+            {% if row.item.help %}<small>{{ row.item.help }}</small>{% endif %}
+          </div>
+        {% endfor %}
+        {% if entry.form.fields %}
+          <button type="submit" class="portal-button">Save {{ entry.group.title }}</button>
+        {% endif %}
+      </form>
+
+      {% if entry.group.key == "texting" %}
+        <p>Afterwards: send the test text from <a href="{% url 'admin:leads_alert_changelist' %}">Team alerts</a> and, once the carriers have approved offers, switch "marketing texts" on in <a href="{% url 'admin:core_sitesettings_changelist' %}">Company settings</a>.</p>
+      {% elif entry.group.key == "messenger" %}
+        <p>Afterwards: choose who is answered, and press "Set up the Page's menu", in <a href="{% url 'admin:messenger_messengersettings_changelist' %}">Messenger settings</a>.</p>
+      {% endif %}
+
+      <p class="connect-wording">
+        {% if may_read_wording %}<a href="{% url 'admin:consent_consenttext_changelist' %}">Consent wording</a>{% else %}Consent wording{% endif %}:
+        {% for label, status in entry.wording %}{{ label }} ({{ status }}){% if not forloop.last %}; {% endif %}{% endfor %}.
+      </p>
+    </section>
+  {% endfor %}
+
+  <section class="connect-card" aria-labelledby="server-title">
+    <h2 id="server-title">Set on the server, not here</h2>
+    <p>These have no box. Ask your developer, the person who looks after the portal's server, to set them.</p>
+    <ul class="connect-steps">
+      <li>Turning on real email, texts, Messenger replies and the Towbook sign-in import. Ask for it when you are ready. Your Towbook sign-in is typed on the import page and is not saved.</li>
+      <li>The portal's public address: <code>{{ server.address }}</code></li>
+      <li>The Postmark webhook password: {% if server.postmark_password %}set{% else %}not set{% endif %}.</li>
+      <li>Who gets error mail: {% if server.error_mail %}set{% else %}not set{% endif %}.</li>
+    </ul>
+  </section>
+</div>
+{% endblock %}
