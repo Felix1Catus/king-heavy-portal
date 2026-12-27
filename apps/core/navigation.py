@@ -61,6 +61,17 @@ def _test_mode(request):
     }
 
 
+def _connect(request, hint=""):
+    """The one page with a box for everything that waits on the owner (apps/core/connect.py)."""
+    if not (
+        request.user.has_perm("accounts.manage_settings")
+        or request.user.has_perm("accounts.manage_secrets")
+    ):
+        return None
+    link = reverse("admin:core_sitesettings_connect")
+    return {"title": "Connect your accounts", "icon": "cable", "link": link, "hint": hint}
+
+
 def _money(request):
     """Spend against money back, for whoever may see what was spent."""
     if not _can(request, "leads.Spend"):
@@ -159,6 +170,7 @@ def _records(request):
 def _setup(request):
     """The everyday settings, on the home page too."""
     return [
+        _connect(request),
         _screen(request, "Company settings", "business", "core.SiteSettings"),
         _screen(request, "People", "person", "accounts.User"),
         _screen(request, "Roles", "badge", "auth.Group"),
@@ -407,6 +419,7 @@ def home(request):
         "start": start,
         "failed_alerts": _failed_alerts(request),
         "gaps": _gaps(request),
+        "connect": _connect(request),
         "sections": [
             {
                 "key": WEB_CHAT,

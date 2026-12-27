@@ -152,6 +152,7 @@ ROWS = {
     "admin:core_sitesettings_change": ("/admin/core/sitesettings/1/change/", ADMINS),
     "admin/core/sitesettings/<path:object_id>/": ("/admin/core/sitesettings/1/", SENT_ON),
     "admin:core_sitesettings_test_mode": ("/admin/core/sitesettings/test-mode/", OWNER),
+    "admin:core_sitesettings_connect": ("/admin/core/sitesettings/connect/", ADMINS),
     **admin_model(
         "core/testaddress", "core_testaddress", "{entry_listed}",
         view=ADMINS, add=OWNER, delete=ADMINS,

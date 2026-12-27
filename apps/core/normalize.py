@@ -87,3 +87,9 @@ def email(value):
         return validate_email(text, check_deliverability=False).normalized.casefold()
     except EmailNotValidError:
         return None
+
+
+# An address that may show the chat: a host, perhaps with http(s), *. and a port, and no path.
+SITE = re.compile(r"(https?://)?(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?")
+# A domain that can receive mail.
+DOMAIN = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")

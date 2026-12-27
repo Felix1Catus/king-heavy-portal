@@ -37,6 +37,11 @@ def log(verb, *, request=None, actor=None, obj=None, **data):
     )
 
 
+def hidden(value):
+    """What the change history holds in place of a value it must not keep."""
+    return "(blank)" if value in ("", "None", "[]") else "(hidden)"
+
+
 def record_login(sender, request, user, **kwargs):
     """user_logged_in receiver. It fires once the second code, if any, has been accepted."""
     log("login", request=request, actor=user)

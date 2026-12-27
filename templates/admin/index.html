@@ -36,6 +36,9 @@
       <ul class="portal-gaps">
         {% for gap in home.gaps %}<li>{{ gap }}</li>{% endfor %}
       </ul>
+      {% if home.connect %}
+        <p class="portal-connect-link"><a href="{{ home.connect.link }}">Connect your accounts</a></p>
+      {% endif %}
     </section>
   {% endif %}
 

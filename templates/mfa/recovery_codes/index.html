@@ -3,4 +3,7 @@
 {% block content %}
   {{ block.super }}
   <a class="onward" href="{% url 'admin:index' %}">Continue to the portal</a>
+  {% if perms.accounts.manage_secrets %}
+    <a class="onward" href="{% url 'admin:core_sitesettings_connect' %}">Go to Connect your accounts</a>
+  {% endif %}
 {% endblock content %}

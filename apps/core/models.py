@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.postgres.fields import ArrayField
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
 
@@ -37,6 +37,19 @@ class SiteSettings(models.Model):
     """The single row of settings. The database refuses looser marketing hours or caps."""
 
     legal_name = _text("legal company name")
+    # Kept for paperwork only: nothing reads it, shows it to the public or sends it (D-241).
+    ein = models.CharField(
+        "EIN",
+        max_length=10,
+        blank=True,
+        db_default="",
+        default="",
+        validators=[
+            RegexValidator(
+                r"^[0-9]{2}-[0-9]{7}\Z", "Enter the EIN as NN-NNNNNNN, for example 00-0000000."
+            )
+        ],
+    )
     postal_address = models.TextField(blank=True)
     office_phone = _phone("office phone")
     business_tz = models.CharField("business time zone", max_length=64, default="America/New_York")
@@ -93,6 +106,10 @@ class SiteSettings(models.Model):
     )
     privacy_url = models.URLField("privacy policy address", blank=True)
     terms_url = models.URLField("texting terms address", blank=True)
+    # Public: the chat page carries it. Empty: the server's TURNSTILE_SITE_KEY, if any.
+    turnstile_site_key = models.CharField(
+        "Turnstile site key", max_length=100, blank=True, db_default="", default=""
+    )
 
     class Meta:
         verbose_name = "settings"
@@ -156,6 +173,32 @@ class SiteSettings(models.Model):
                 errors[name] = "Enter a phone number, without an extension."
             else:
                 setattr(self, name, number.e164)
+        if self.sms_from_marketing and self.sms_from_marketing == self.sms_from_alerts:
+            errors["sms_from_marketing"] = "Offers need a number of their own, not the alerts one."
+        for name in ("twilio_service_alerts", "twilio_service_marketing"):
+            setattr(self, name, getattr(self, name).strip())
+            if getattr(self, name) and not getattr(self, name).startswith("MG"):
+                errors[name] = "A messaging service SID starts with MG."
+        service = self.twilio_service_marketing
+        if service and service == self.twilio_service_alerts:
+            errors["twilio_service_marketing"] = (
+                "Offers need a messaging service of their own, not the alerts one."
+            )
+        self.email_reply_domain = self.email_reply_domain.strip().lstrip("@").casefold()
+        if self.email_reply_domain and not normalize.DOMAIN.fullmatch(self.email_reply_domain):
+            errors["email_reply_domain"] = "Enter only the domain, for example reply.example.com."
+        for entry in self.frame_ancestors or []:
+            entry = entry.strip().rstrip("/")
+            host = entry.partition("://")[2] or entry
+            # A lone word is a slip, not a website; localhost is for trying it out.
+            if not normalize.SITE.fullmatch(entry) or not (
+                "." in host or host.partition(":")[0] == "localhost"
+            ):
+                errors["frame_ancestors"] = (
+                    f'"{entry}" is not a website address. Use addresses like '
+                    "https://www.example.com with no page after it, separated by commas."
+                )
+                break
         main = self.alert_main_number
         if main and "alert_main_number" not in errors:
             if not normalize.textable(main):

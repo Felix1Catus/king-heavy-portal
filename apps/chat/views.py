@@ -22,6 +22,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from apps.core.activity import client_ip
 from apps.core.models import SiteSettings
+from apps.core.normalize import SITE
 from chatengine.types import Agree, Answer, Back, Confirm, Handover, Press, Restart, Skip
 
 from . import limits, service, turnstile
@@ -32,7 +33,6 @@ log = logging.getLogger(__name__)
 MAX_BODY = 16 * 1024  # the proxy has the same cap
 WIDGET = Path(__file__).parent / "static" / "chat" / "widget.js"
 HONEYPOT = "company_url"  # a field no person sees; only a bot fills it in
-SITE = re.compile(r"(https?://)?(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?")
 
 FRAME_CSP = (
     "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; "

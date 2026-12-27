@@ -29,6 +29,10 @@ def trail(context):
     if not opts and (model_admin := context.get("model_admin")):
         opts = model_admin.model._meta
     record = context.get("original") or context.get("object")
+    if getattr(context.get("view"), "own_menu_entry", False):
+        section = navigation.section_of(opts)
+        parts.append((navigation.SECTIONS[section], f"{home}#{section}"))
+        opts = None
     if opts:
         section = navigation.section_of(opts)
         parts.append((navigation.SECTIONS[section], f"{home}#{section}"))

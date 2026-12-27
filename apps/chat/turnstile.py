@@ -1,6 +1,7 @@
 """Cloudflare Turnstile at chat start (chat.md section 5).
 
-On only when both the site key (setting) and the secret key (provider keys) are there; otherwise
+On only when both the site key (Settings or the server) and the secret key (provider keys) are
+there; otherwise
 the check is skipped and the rate limits and honeypot are what stands.
 """
 
@@ -14,7 +15,7 @@ import uuid
 from django.conf import settings
 
 from apps.core import secrets
-from apps.core.models import Secret
+from apps.core.models import Secret, SiteSettings
 
 log = logging.getLogger(__name__)
 
@@ -23,15 +24,24 @@ SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js"
 DUMMY = re.compile(r"[123]x0+[A-Za-z]{0,2}")  # Cloudflare's published test secrets
 
 
+def _public():
+    """The site key: Settings' own, else the server's."""
+    typed = SiteSettings.objects.filter(pk=1).values_list("turnstile_site_key", flat=True).first()
+    return (typed or "").strip() or settings.TURNSTILE_SITE_KEY
+
+
 def secret():
     """The secret key, or None when Turnstile is off."""
-    if not settings.TURNSTILE_SITE_KEY:
+    public = _public()
+    if not public:
         return None
-    return secrets.get(Secret.Name.TURNSTILE_SECRET)
+    found = secrets.get(Secret.Name.TURNSTILE_SECRET)
+    # The secret pasted into the site key box must not be put into a page.
+    return None if found == public else found
 
 
 def site_key():
-    return settings.TURNSTILE_SITE_KEY if secret() else ""
+    return _public() if secret() else ""
 
 
 def _ask(fields):

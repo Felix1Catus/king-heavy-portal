@@ -143,3 +143,43 @@
 .money-table :is(th, td) { border-bottom: 1px solid var(--color-base-200); padding: .5rem .75rem; text-align: right; white-space: nowrap; }
 .money-table :is(th, td):first-child { text-align: left; position: sticky; left: 0; background: var(--color-base-50); }
 .dark .money-table :is(th, td):first-child { background: var(--color-base-900); }
+
+/* Connect your accounts. */
+.connect {
+  --line: var(--color-base-200);
+  --quiet: var(--color-base-500);
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 48rem;
+  overflow-wrap: anywhere;
+}
+.dark .connect { --line: var(--color-base-800); --quiet: var(--color-base-400); }
+.connect-card {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  scroll-margin-top: 1rem;
+}
+.connect h2 { font-size: 1.25rem; font-weight: 600; }
+.connect a { color: var(--color-primary-600); text-decoration: underline; }
+.connect small { color: var(--quiet); font-size: .8125rem; }
+.connect-missing { list-style: disc; padding-left: 1.25rem; }
+.connect-steps { list-style: decimal; padding-left: 1.25rem; color: var(--quiet); }
+.connect-card form, .connect-item { display: flex; flex-direction: column; gap: .375rem; }
+.connect-card form { gap: 1rem; }
+.connect-item input, .connect-item textarea { width: 100%; max-width: 100%; }
+.connect-label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 600; }
+.connect-label small { font-weight: 400; }
+.connect-state { padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px; font-size: .75rem; font-weight: 400; }
+.connect-saved { border-color: #16a34a; color: #15803d; font-weight: 600; }
+.connect-state.connect-missing { border-color: #d97706; color: #b45309; list-style: none; padding: 0 .5rem; }
+.connect-errors, .connect-warning { color: var(--color-red-600, #dc2626); font-weight: 600; }
+.connect-copy { display: block; padding: .375rem .5rem; border: 1px dashed var(--line); border-radius: .375rem; user-select: all; }
+.connect-card .portal-button { align-self: flex-start; border: 0; cursor: pointer; }
+.portal-home .portal-connect-link { margin-top: .5rem; }
+.portal-home .portal-connect-link a { display: inline-flex; }

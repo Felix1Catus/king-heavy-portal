@@ -53,6 +53,25 @@ To turn live mail on (needs the Postmark account and DNS access, errands X2 and 
 5. Ask for a password reset for a listed person and check in the received message's headers that
    `spf=pass` and `dkim=pass`.
 
+## Connect your accounts
+Sidebar, Settings, "Connect your accounts" (also linked from the home page under "Still to set up").
+One page with a box for each value and key that waits on the company: Company (with the optional
+EIN), Email, Texting, Facebook Messenger, Website and privacy, and the optional Turnstile and Google
+Ads keys. It lists what is still missing and gives the webhook addresses to copy.
+
+- Each part has its own Save button. A blank key box keeps the saved key. A key is never shown
+  again; remove one under Provider keys.
+- When a part is refused, the good keys typed into it are still saved and the page names them.
+- Saving a key needs the Admin or owner role and an authenticator app. The other boxes save without
+  the app.
+- Saving does not switch real sending on. That is `PROVIDER_EMAIL`, `PROVIDER_SMS` and
+  `PROVIDER_MESSENGER` in `app.env` on the server. Where a provider is already live, what is saved
+  is used at once. Privacy address, chat sites, office phone and Turnstile take effect at once.
+- The Postmark webhook password and the error mail addresses stay on the server.
+
+The sections below still name Provider keys, Company settings and Messenger settings; the same
+values can be typed on this page.
+
 ## Put the website chat in front of visitors
 The home page lists what is still unset under "Still to set up". In order:
 1. Live mail (above). Until then nobody is emailed about a lead.

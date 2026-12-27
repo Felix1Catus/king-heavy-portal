@@ -175,7 +175,8 @@ def blockers(campaign, evaluation, site):
             found.append(
                 "Offer texts are not switched on yet. The phone carriers must approve your "
                 "marketing registration first; then an Admin types the Twilio messaging service "
-                "for marketing in Company settings and switches marketing texts on."
+                "for offers under Connect your accounts and switches marketing texts on in "
+                "Company settings."
             )
     else:
         if not settings.MARKETING_EMAIL_ENABLED:
@@ -188,7 +189,9 @@ def blockers(campaign, evaluation, site):
                 "Save the Postmark key and the marketing sender email before sending offers."
             )
         if not (site.legal_name and site.postal_address):
-            found.append("Add the company's legal name and postal address in Company settings.")
+            found.append(
+                "Add the company's legal name and postal address under Connect your accounts."
+            )
         if not campaign.subject.strip():
             found.append("The email needs a subject.")
     if not campaign.body.strip():

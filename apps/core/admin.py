@@ -27,6 +27,7 @@ from unfold.views import UnfoldModelAdminViewMixin
 from apps.accounts.models import User
 
 from . import activity, secrets
+from .connect import ConnectView
 from .forms import SecretForm, TestAddressForm, TestModeForm
 from .models import ActivityEvent, Secret, SiteSettings, TestAddress
 
@@ -82,6 +83,7 @@ class SiteSettingsAdmin(ModelAdmin):
             {
                 "fields": (
                     "legal_name",
+                    "ein",
                     "postal_address",
                     "office_phone",
                     "business_tz",
@@ -142,6 +144,7 @@ class SiteSettingsAdmin(ModelAdmin):
                     "frame_ancestors",
                     "privacy_url",
                     "terms_url",
+                    "turnstile_site_key",
                     "chat_retention_months",
                     "consent_retention_years",
                 )
@@ -181,7 +184,13 @@ class SiteSettingsAdmin(ModelAdmin):
 
     def get_urls(self):
         view = TestModeView.as_view(model_admin=self)
+        connect = ConnectView.as_view(model_admin=self)
         return [
+            path(
+                "connect/",
+                self.admin_site.admin_view(connect),
+                name="core_sitesettings_connect",
+            ),
             path(
                 "test-mode/",
                 self.admin_site.admin_view(view),

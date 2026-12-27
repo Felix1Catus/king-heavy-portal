@@ -15,4 +15,8 @@ class CoreConfig(AppConfig):
 
         rename()
         user_logged_in.connect(record_login)
-        auditlog.register(SiteSettings)  # never Secret
+        # Never Secret. Of the EIN, history says that it changed and who did it, not what it
+        # held (D-242).
+        auditlog.register(
+            SiteSettings, mask_fields=["ein"], mask_callable="apps.core.activity.hidden"
+        )
