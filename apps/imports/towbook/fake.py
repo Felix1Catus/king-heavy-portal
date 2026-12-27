@@ -142,4 +142,6 @@ class FakeTowbook:
         return below[: self.page_size]
 
 
+ANY_LOGIN = ("practice", "practice")  # what practice mode signs in with
+
 transport = FakeTowbook()

@@ -3,13 +3,19 @@
 
 {% block content %}
   {% if practice %}
-    <p class="mb-4 font-semibold text-red-600">
-      Practice mode: nothing is sent to Towbook and the people it returns are made up. Do not type
-      your real password here.
-    </p>
+    <div class="mb-4 p-4 border-2 border-red-600 rounded-default" role="alert">
+      <p class="font-semibold text-red-600">
+        Practice mode: this server is not connected to Towbook.
+      </p>
+      <p>
+        It asks for no Towbook login and every person it returns is made up. Your own customers
+        cannot come in here until whoever runs the server connects it to Towbook.
+      </p>
+    </div>
   {% endif %}
   <p class="mb-4">
-    The portal signs in to Towbook, reads your calls and keeps each customer's name, phone and
+    {% if practice %}Once connected, the{% else %}The{% endif %}
+    portal signs in to Towbook, reads your calls and keeps each customer's name, phone and
     email. An address, where Towbook has one, goes into the contact's notes. It changes nothing in
     Towbook and never stores your password. Motor-club and cancelled calls are left out, and no
     driver's licence or card data is taken. Nothing is imported until you have checked the
@@ -25,7 +31,9 @@
     {% for field in form %}
       {% include "unfold/helpers/field.html" with field=field %}
     {% endfor %}
-    {% component "unfold/components/button.html" with submit=1 %}Sign in and read calls{% endcomponent %}
+    {% component "unfold/components/button.html" with submit=1 %}
+      {% if practice %}Try it with made-up calls{% else %}Sign in and read calls{% endif %}
+    {% endcomponent %}
   </form>
   <p class="mt-4">
     <a class="text-primary-600 underline" href="{% url 'admin:imports_importbatch_add' %}">Upload a file instead</a>

@@ -43,6 +43,11 @@ class TowbookForm(forms.Form):
         widget=UnfoldBooleanWidget,
     )
 
+    def __init__(self, *args, practice=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if practice:  # nothing goes to Towbook, so no one is asked for their login
+            del self.fields["username"], self.fields["password"]
+
     def clean(self):
         data = super().clean()
         date_from, date_to = data.get("date_from"), data.get("date_to")

@@ -12,7 +12,7 @@ from unfold.views import UnfoldModelAdminViewMixin
 from apps.core import activity
 from apps.imports.models import ImportBatch, TowbookPull
 
-from . import client, pull
+from . import client, fake, pull
 from .forms import TowbookForm
 
 
@@ -23,8 +23,15 @@ class TowbookView(UnfoldModelAdminViewMixin, FormView):
     template_name = "admin/imports/towbook.html"
     form_class = TowbookForm
 
+    @staticmethod
+    def practice():
+        return settings.PROVIDER_TOWBOOK != "live"
+
+    def get_form_kwargs(self):
+        return super().get_form_kwargs() | {"practice": self.practice()}
+
     def get_context_data(self, **kwargs):
-        return super().get_context_data(practice=settings.PROVIDER_TOWBOOK != "live", **kwargs)
+        return super().get_context_data(practice=self.practice(), **kwargs)
 
     def refuse(self, form, why):
         form.add_error(None, why)
@@ -50,13 +57,14 @@ class TowbookView(UnfoldModelAdminViewMixin, FormView):
         finally:
             cache.delete(underway)
 
-    @method_decorator(sensitive_variables())
-    def sign_in(self, form):
-        data = form.cleaned_data
-        # Towbook may lock an account that is tried too often. Tries are counted for the person
-        # here and for the Towbook username, apart from the portal's own sign-in limits, and a
-        # try that succeeds counts too.
-        keys = (f"user:{self.request.user.pk}", f"name:{data['username'].strip().casefold()}")
+    def may_try(self, username):
+        """Count a try at signing in to Towbook, unless there have been too many.
+
+        Towbook may lock an account that is tried too often. Tries are counted for the person here
+        and for the Towbook username, apart from the portal's own sign-in limits, and a try that
+        succeeds counts too.
+        """
+        keys = (f"user:{self.request.user.pk}", f"name:{username.strip().casefold()}")
 
         def allowed(**how):
             return all(
@@ -65,10 +73,19 @@ class TowbookView(UnfoldModelAdminViewMixin, FormView):
             )
 
         # Looked at first: a press that is turned away for one of the two uses up neither.
-        if not (allowed(dry_run=True) and allowed()):
-            return self.refuse(form, "Too many tries. Wait a while before trying again.")
+        return allowed(dry_run=True) and allowed()
+
+    @method_decorator(sensitive_variables())
+    def sign_in(self, form):
+        data = form.cleaned_data
+        if self.practice():  # the stand-in takes any login, and there is no account to protect
+            username, password = fake.ANY_LOGIN
+        else:
+            username, password = data["username"], data["password"]
+            if not self.may_try(username):
+                return self.refuse(form, "Too many tries. Wait a while before trying again.")
         try:
-            session = client.sign_in(data["username"], data["password"], pull.transport())
+            session = client.sign_in(username, password, pull.transport())
         except client.TowbookError as error:
             activity.log("import.towbook_refused", request=self.request)
             return self.refuse(form, str(error))

@@ -36,8 +36,9 @@ def manager(sign_in):
 
 
 @pytest.fixture
-def stand_in(monkeypatch):
-    """A fake Towbook of the test's own, to look at and to change."""
+def stand_in(monkeypatch, settings):
+    """A server set to "live", with a fake Towbook of the test's own behind it."""
+    settings.PROVIDER_TOWBOOK = "live"
     server = fake.FakeTowbook()
     monkeypatch.setattr(pull, "transport", lambda: server)
     return server
@@ -88,10 +89,49 @@ def import_it(client, run_jobs, batch):
     return offered
 
 
-def test_the_page_says_it_is_practice_and_that_permission_is_needed(client, manager):
-    shown = client.get(FORM).content.decode()
-    assert "Practice mode" in shown
+def test_the_practice_page_says_so_and_asks_for_no_login(client, manager):
+    response = client.get(FORM)
+    shown = response.content.decode()
+    assert "Practice mode: this server is not connected to Towbook" in shown
     assert "written" in shown
+    assert "Try it with made-up calls" in shown
+    assert list(response.context["form"].fields) == ["date_from", "date_to", "rentals_only"]
+    assert 'type="password"' not in shown
+
+
+def test_a_practice_read_needs_no_login_and_counts_no_tries(client, manager, run_jobs):
+    today = timezone.localdate()
+    form = {"date_from": (today - timedelta(days=365)).isoformat(), "date_to": today.isoformat()}
+    for _ in range(7):  # more than a person may try on the real Towbook
+        assert client.post(FORM, form).status_code == 302
+        run_jobs()
+
+    assert ImportBatch.objects.count() == 7
+    assert latest().status == "uploaded"
+    assert latest().file_name.startswith("PRACTICE ")
+
+
+def test_a_login_typed_on_a_practice_server_is_not_used(client, manager, monkeypatch):
+    sent = []
+
+    def transport(method, url, headers, body):
+        sent.append(body or b"")
+        return fake.transport(method, url, headers, body)
+
+    monkeypatch.setattr(pull, "transport", lambda: transport)
+
+    sign_in_to_towbook(client)  # as from a page loaded before the server was set back to practice
+
+    assert not any(PASSWORD.encode() in body or b"dispatch-user" in body for body in sent)
+    assert PASSWORD not in everything_stored()
+
+
+def test_the_real_page_asks_for_the_login(client, manager, settings):
+    settings.PROVIDER_TOWBOOK = "live"
+    response = client.post(FORM, {"date_from": "2026-01-01", "date_to": "2026-02-01"})
+
+    assert set(response.context["form"].errors) == {"username", "password"}
+    assert "Sign in and read calls" in response.content.decode()
 
 
 def test_the_live_page_does_not_call_itself_practice(client, manager, settings):
@@ -148,7 +188,7 @@ def test_sign_in_read_preview_and_import(client, manager, run_jobs, stand_in, ca
     assert sorted(people) == ["(none)", "Ann", "Bo", "Cy"]
     assert {c.source for c in people.values()} == {"towbook"}
     tags = sorted(tag.name for tag in people["Cy"].tags.all())
-    assert tags == ["Practice data", "Towbook problem customer"]
+    assert tags == ["Towbook problem customer"]
     assert ContactMethod.objects.filter(kind="phone").count() == 4
     assert ContactMethod.objects.get(kind="email").value == "bo@example.com"
     assert people["Bo"].notes == "Address: 12 Example Road, Jacksonville, FL 32205"
@@ -242,7 +282,9 @@ def test_staff_cannot_sign_in_to_towbook(client, sign_in, stand_in):
     assert stand_in.requests == []
 
 
-def test_an_error_report_holds_no_password(client, manager, monkeypatch):
+def test_an_error_report_holds_no_password(client, manager, monkeypatch, settings):
+    settings.PROVIDER_TOWBOOK = "live"
+
     def broken(method, url, headers, body):
         if method == "POST":
             raise RuntimeError("made to fail")
@@ -370,7 +412,7 @@ def test_an_uploaded_file_that_says_no_is_not_pre_ticked(client, manager, run_jo
     assert not form["rule_all"].value()
 
 
-def test_made_up_people_are_marked_as_such(client, manager, run_jobs, stand_in):
+def test_made_up_people_are_marked_as_such(client, manager, run_jobs):
     sign_in_to_towbook(client)
     run_jobs()
     batch = latest()
@@ -392,9 +434,7 @@ def preview_as(client, run_jobs, batch, rule, **columns):
     run_jobs()
 
 
-def test_made_up_people_are_tagged_even_when_the_tags_column_is_ignored(
-    client, manager, run_jobs, stand_in
-):
+def test_made_up_people_are_tagged_even_when_the_tags_column_is_ignored(client, manager, run_jobs):
     sign_in_to_towbook(client)
     run_jobs()
     preview_as(client, run_jobs, latest(), {"rule_all": "on"}, Tags="ignore")
@@ -420,9 +460,7 @@ def test_going_back_to_the_columns_keeps_what_was_chosen_for_this_import(
     assert form["rule_values"].value() == ["ann sample"]
 
 
-def test_made_up_people_are_not_imported_once_test_mode_is_off(
-    client, manager, run_jobs, stand_in, settings
-):
+def test_made_up_people_are_not_imported_once_test_mode_is_off(client, manager, run_jobs, settings):
     sign_in_to_towbook(client)
     run_jobs()
     batch = latest()
