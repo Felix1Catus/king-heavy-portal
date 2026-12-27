@@ -158,7 +158,10 @@ To read the real account, only once Towbook has agreed to it in writing:
    there only behind a strong password and a second factor.
 2. Sign in on the page with your own Towbook user. The portal keeps no password; it keeps the
    signed-in session, encrypted with `FIELD_ENCRYPTION_KEYS`, until the read ends.
-3. Check the preview before pressing Import. A row flagged Conflict can be a second person on the
+3. "Only heavy-equipment rentals" starts unticked: every customer of the dates comes in, motor club
+   and cancelled calls included, each tagged by kind. Pick the "Towbook rental" tag to reach only
+   those who rent. Ticked, only rentals are read.
+4. Check the preview before pressing Import. A row flagged Conflict can be a second person on the
    same phone number (an office or jobsite line). The portal keeps one contact per number, so that
    row's email and problem-customer tag go to the same contact.
 

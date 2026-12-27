@@ -37,9 +37,12 @@ class TowbookForm(forms.Form):
     date_to = forms.DateField(label="Calls to", widget=_DayInput, initial=timezone.localdate)
     rentals_only = forms.BooleanField(
         label="Only heavy-equipment rentals",
-        help_text="Told apart as the Towbook Reports extension does it.",
+        help_text=(
+            "Leave unticked to bring in every customer, motor club and cancelled calls included, "
+            "each tagged by kind. Tick to bring in rentals only, told apart as the Towbook Reports "
+            "extension does it."
+        ),
         required=False,
-        initial=True,
         widget=UnfoldBooleanWidget,
     )
 

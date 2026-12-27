@@ -96,6 +96,7 @@ def test_the_practice_page_says_so_and_asks_for_no_login(client, manager):
     assert "written" in shown
     assert "Try it with made-up calls" in shown
     assert list(response.context["form"].fields) == ["date_from", "date_to", "rentals_only"]
+    assert not response.context["form"]["rentals_only"].value()  # everyone, unless ticked
     assert 'type="password"' not in shown
 
 
@@ -188,7 +189,7 @@ def test_sign_in_read_preview_and_import(client, manager, run_jobs, stand_in, ca
     assert sorted(people) == ["(none)", "Ann", "Bo", "Cy"]
     assert {c.source for c in people.values()} == {"towbook"}
     tags = sorted(tag.name for tag in people["Cy"].tags.all())
-    assert tags == ["Towbook problem customer"]
+    assert tags == ["Towbook problem customer", "Towbook rental"]
     assert ContactMethod.objects.filter(kind="phone").count() == 4
     assert ContactMethod.objects.get(kind="email").value == "bo@example.com"
     assert people["Bo"].notes == "Address: 12 Example Road, Jacksonville, FL 32205"
@@ -227,16 +228,36 @@ def test_reading_again_makes_no_copies_and_keeps_opt_outs(client, manager, run_j
     assert Suppression.objects.active().filter(address="+19045550141").exists()
 
 
-def test_without_the_rentals_tick_the_person_says_which_rows_are_rentals(
+def test_without_the_rentals_tick_every_customer_is_imported_and_tagged(
     client, manager, run_jobs, stand_in
 ):
     sign_in_to_towbook(client, rentals_only="")
     run_jobs()
 
     batch = ImportBatch.objects.get()
-    form = client.get(page(batch) + "?step=map").context["form"]
-    assert not form["rule_all"].value()
-    assert TowbookPull.objects.get().summary["customers"] == 5  # the tow customer too
+    shown = client.get(page(batch) + "?step=map")
+    assert shown.context["form"]["rule_all"].value() is True
+    assert b"Which rows to import?" in shown.content
+    assert b"Which rows are rentals?" not in shown.content
+
+    import_it(client, run_jobs, batch)
+
+    assert batch.counts["excluded"] == 0
+    tagged = {
+        tag: Contact.objects.filter(tags__name=tag).count()
+        for tag in ("Towbook rental", "Towbook tow customer", "Towbook motor club",
+                    "Towbook cancelled only")
+    }  # fmt: skip
+    assert tagged == {
+        "Towbook rental": 4,
+        "Towbook tow customer": 1,
+        "Towbook motor club": 1,
+        "Towbook cancelled only": 1,
+    }
+    assert Contact.objects.count() == 7
+    # Importing is not consent, whoever they are.
+    assert not ConsentEvent.objects.exists()
+    assert not ConsentState.objects.exists()
 
 
 def test_a_wrong_password_starts_nothing(client, manager, stand_in):
@@ -382,21 +403,60 @@ def latest():
     return ImportBatch.objects.order_by("-pk").first()
 
 
-def test_a_remembered_every_row_never_takes_in_a_tow_customer(client, manager, run_jobs, stand_in):
+def kinds_of(contact):
+    return sorted(tag.name for tag in contact.tags.all() if tag.name.startswith("Towbook "))
+
+
+def test_a_contact_keeps_only_the_most_telling_kind(client, manager, run_jobs, stand_in):
+    number = "9045550152"
+    called_off = fake.call(1, 40, [("Mike Sample", number, "", False)], status=255)
+    stand_in.calls = [called_off]
+    sign_in_to_towbook(client, rentals_only="")
+    run_jobs()
+    import_it(client, run_jobs, latest())
+    assert kinds_of(Contact.objects.get()) == ["Towbook cancelled only"]
+
+    # Later they rent, and someone else on the same number calls off a job.
+    rented = fake.call(2, 2, [("Mike Sample", number, "", False)])
+    other = fake.call(3, 1, [("Sara Sample", number, "", False)], status=255)
+    stand_in.calls = [rented, called_off, other]
+    sign_in_to_towbook(client, rentals_only="")
+    run_jobs()
+    import_it(client, run_jobs, latest())
+
+    assert latest().counts["update"] == 1
+    assert kinds_of(Contact.objects.get()) == ["Towbook rental"]
+
+
+def test_an_earlier_ignored_tags_column_does_not_lose_the_kinds(
+    client, manager, run_jobs, stand_in
+):
     sign_in_to_towbook(client)
     run_jobs()
-    import_it(client, run_jobs, latest())  # "every row is a rental" is now remembered
+    preview_as(client, run_jobs, latest(), {"rule_all": "on"}, Tags="ignore")  # remembered
+
+    sign_in_to_towbook(client, rentals_only="")
+    run_jobs()
+    import_it(client, run_jobs, latest())
+
+    assert Contact.objects.filter(tags__name="Towbook motor club").count() == 1
+
+
+def test_everyone_read_after_rentals_only_adds_the_rest_and_copies_no_one(
+    client, manager, run_jobs, stand_in
+):
+    sign_in_to_towbook(client)
+    run_jobs()
+    import_it(client, run_jobs, latest())
     assert not Contact.objects.filter(first_name="Tow").exists()
 
     sign_in_to_towbook(client, rentals_only="")
     run_jobs()
+    import_it(client, run_jobs, latest())
 
-    form = map_form(client, latest())
-    assert not form["rule_all"].value()
-    data = {"action": "preview", "headings": form.sheet.signature}
-    data |= {f"column_{i}": form[f"column_{i}"].value() for i in range(len(form.sheet.names))}
-    refused = client.post(page(latest()), data)  # nothing said about the rentals
-    assert refused.context["form"].errors
+    assert latest().counts["new"] == 3  # the tow, motor club and cancelled ones
+    assert Contact.objects.count() == 7
+    assert Contact.objects.filter(tags__name="Towbook rental").count() == 4
 
 
 def test_an_uploaded_file_that_says_no_is_not_pre_ticked(client, manager, run_jobs):

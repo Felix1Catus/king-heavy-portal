@@ -76,9 +76,14 @@ class MappingForm(forms.Form):
         error_messages={"invalid_choice": "Show the values of this column, then tick them."},
     )
 
-    def __init__(self, *args, sheet, **kwargs):
+    def __init__(self, *args, sheet, everyone=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.sheet = sheet
+        self.everyone = everyone  # a Towbook read that was asked for every customer
+        if everyone:
+            self.fields["rule_all"].label = "Every row"
+            self.fields["rule_column"].label = "Or only the rows with certain values in a column"
+            self.fields["rule_values"].label = "The values to bring in"
         self.initial["headings"] = sheet.signature
         for index, name in enumerate(sheet.names):
             self.fields[f"column_{index}"] = forms.ChoiceField(

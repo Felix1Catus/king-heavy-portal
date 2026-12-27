@@ -34,6 +34,16 @@ COLUMNS = (
 )
 PROBLEM_TAG = "Towbook problem customer"
 CANCELLED = 255
+# What a call is, most telling first. A customer is tagged with the best of their calls, so that
+# those who rent can be told from everyone else when the rentals tick is off.
+RENTAL, OTHER_JOB, CLUB_JOB, CALLED_OFF = range(4)
+KIND_TAGS = (
+    "Towbook rental",
+    "Towbook tow customer",
+    "Towbook motor club",
+    "Towbook cancelled only",
+)
+LEFT_OUT = {OTHER_JOB: "not_rental", CLUB_JOB: "motor_club", CALLED_OFF: "cancelled"}
 CELL = 200  # the longest text taken from one field
 
 MOTOR_CLUB_NAMES = (
@@ -234,6 +244,23 @@ def is_heavy_equipment(call):
     return not normal
 
 
+def _kind(call):
+    if _dict(call.get("status")).get("id") == CANCELLED:
+        return CALLED_OFF
+    if is_motor_club(call):
+        return CLUB_JOB
+    return RENTAL if is_heavy_equipment(call) else OTHER_JOB
+
+
+def one_kind(tags):
+    """The tags with only the most telling Towbook kind among them kept.
+
+    A contact can be written from several rows, or several reads: once they rent, they are not also
+    "motor club" or "cancelled only".
+    """
+    return set(tags) - set([kind for kind in KIND_TAGS if kind in tags][1:])
+
+
 def _amount(value):
     try:
         return float(value)
@@ -276,6 +303,7 @@ class _Person:
     street: bool = False  # the row's address has a street
     latest: int = 0  # the place of their latest line among all lines
     call: int = 0  # the last call counted for them
+    kind: int = CALLED_OFF  # the most telling of their calls
 
 
 class _People:
@@ -386,28 +414,30 @@ def slim(call):
 
 
 def customers(calls, date_from: date, date_to: date, *, rentals_only=True):
-    """(rows, counts): one row per customer, and what was done with the calls."""
+    """(rows, counts): one row per customer, and what was done with the calls.
+
+    Without `rentals_only` every call in the dates counts, motor-club and cancelled ones too.
+    """
     counts = dict.fromkeys(
         ("read", "outside_dates", "cancelled", "motor_club", "not_rental", "no_contact", "used"), 0
     )
-    people = _People()
-    # Oldest first, so that the latest job's details win.
-    for call in sorted(calls, key=lambda item: (_stamp(item), item.get("id") or 0)):
+    wanted = []
+    for call in calls:
         day = day_of(_stamp(call))
         counts["read"] += 1
         if day is None or not date_from <= day <= date_to:
             counts["outside_dates"] += 1
             continue
-        if _dict(call.get("status")).get("id") == CANCELLED:
-            counts["cancelled"] += 1
+        kind = _kind(call)
+        if rentals_only and kind != RENTAL:
+            counts[LEFT_OUT[kind]] += 1
             continue
-        if is_motor_club(call):
-            counts["motor_club"] += 1
-            continue
-        rental = is_heavy_equipment(call)
-        if rentals_only and not rental:
-            counts["not_rental"] += 1
-            continue
+        wanted.append((kind, _stamp(call), call.get("id") or 0, day, call))
+    # The least telling calls first, then oldest first: a rental's details win over a tow's, and of
+    # two alike the latest job's.
+    wanted.sort(key=lambda item: (-item[0], item[1], item[2]))
+    people = _People()
+    for turn, (kind, _, _, day, call) in enumerate(wanted, 1):
         job = {
             "Account": _safe(_account(call)),
             "Reason": _safe(_dict(call.get("reason")).get("name")),
@@ -443,21 +473,24 @@ def customers(calls, date_from: date, date_to: date, *, rentals_only=True):
             person.row.update({column: value for column, value in latest.items() if value})
             person.row.update(job)
             people.know(person, number, person.row["Email"].lower())
-            if person.call != counts["read"]:  # listed twice on one call is one job
-                person.call = counts["read"]
-                person.row["Jobs"] += 1
-            if rental:
+            person.kind = min(person.kind, kind)
+            if person.call != turn:  # listed twice on one call is one job
+                person.call = turn
+                person.row["Jobs"] += int(kind != CALLED_OFF)
+            if kind == RENTAL:
                 person.row["Rental"] = "Yes"
             if contact.get("isProblemCustomer") is True:
                 person.row["Tags"] = PROBLEM_TAG
         counts["used" if used else "no_contact"] += 1
-    # The latest job first: where two rows share a number, the import makes the contact from the
-    # first of them and asks about the others.
-    rows = sorted(
-        (person.row for person in people.all),
-        key=lambda row: (row["Name"].lower(), row["Phone"]),
-    )
-    rows.sort(key=lambda row: row["Last job"], reverse=True)
+    # Who rents first, then the latest job first: where two rows share a number, the import makes
+    # the contact from the first of them and asks about the others.
+    found = sorted(people.all, key=lambda p: (p.row["Name"].lower(), p.row["Phone"]))
+    found.sort(key=lambda p: p.row["Last job"], reverse=True)
+    found.sort(key=lambda p: p.kind)
+    for person in found:
+        tags = (KIND_TAGS[person.kind], person.row["Tags"])
+        person.row["Tags"] = ", ".join(filter(None, tags))
+    rows = [person.row for person in found]
     counts["customers"] = len(rows)
     counts["with_phone"] = sum(bool(row["Phone"]) for row in rows)
     counts["with_email"] = sum(bool(row["Email"]) for row in rows)
