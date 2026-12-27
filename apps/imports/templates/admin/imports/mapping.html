@@ -42,10 +42,18 @@
       </table>
     </div>
 
-    <h2 class="font-semibold mb-2">Which rows are rentals?</h2>
-    <p class="mb-4">
-      Other rows, such as towing, impound and motor club calls, are left out and nothing of them is kept.
-    </p>
+    {% if form.everyone %}
+      <h2 class="font-semibold mb-2">Which rows to import?</h2>
+      <p class="mb-4">
+        You left the rentals box unticked, so this is everyone Towbook knows of in those dates.
+        The Tags column says what each person is known from.
+      </p>
+    {% else %}
+      <h2 class="font-semibold mb-2">Which rows are rentals?</h2>
+      <p class="mb-4">
+        Other rows, such as towing, impound and motor club calls, are left out and nothing of them is kept.
+      </p>
+    {% endif %}
     {% include "unfold/helpers/field.html" with field=form.rule_all %}
     {% include "unfold/helpers/field.html" with field=form.rule_column %}
     {% component "unfold/components/button.html" with submit=1 name="action" value="values" variant="default" class="mb-4" %}Show its values{% endcomponent %}

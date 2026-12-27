@@ -109,24 +109,32 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         if "form" not in context:
             columns, rules = services.saved_mapping(sheet)
             rules = self.row_rules(batch, sheet, rules)
-            context["form"] = MappingForm(sheet=sheet, initial=self.initial(columns, rules))
+            context["form"] = MappingForm(
+                sheet=sheet, everyone=self.everyone(batch), initial=self.initial(columns, rules)
+            )
         return context
 
     @staticmethod
-    def row_rules(batch, sheet, saved):
-        """Which rows to offer as rentals.
+    def everyone(batch):
+        """A Towbook read with the rentals box unticked."""
+        pulled = getattr(batch, "towbook", None)
+        return bool(pulled and not pulled.rentals_only)
 
-        What this import was last previewed with stands. A new one gets the remembered rule, but
-        a remembered "every row" never takes in a "No".
+    @staticmethod
+    def row_rules(batch, sheet, saved):
+        """Which rows to offer.
+
+        What this import was last previewed with stands. A read from Towbook takes every row: who
+        to bring in was chosen at sign-in. A new upload gets the remembered rule, but a remembered
+        "every row" never takes in a "No".
         """
         if own := batch.mapping_used.get("row_rules"):
             return own
-        pulled = getattr(batch, "towbook", None)
-        if pulled and pulled.rentals_only:
-            return {"all": True}  # only rental calls were kept, as asked at sign-in
-        values = sheet.values.get("rental", [])  # both Towbook routes write Yes or No there
+        if getattr(batch, "towbook", None):
+            return {"all": True}
+        values = sheet.values.get("rental", [])  # the extension's file says Yes or No there
         says_no = values is None or any(key == "no" for key, _, _ in values)
-        return {} if saved.get("all") and (pulled or says_no) else saved
+        return {} if saved.get("all") and says_no else saved
 
     def rows_context(self, batch):
         """The counts, and one page of the rows, all or those with one outcome or flag."""
@@ -184,12 +192,17 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             messages.error(request, "The headings are not the ones shown. Check the columns again.")
             return here
         if request.POST.get("action") == "values":
-            form = self.values_form(sheet)
+            form = self.values_form(batch, sheet)
             return self.render_to_response(
                 self.get_context_data(batch=batch, sheet=sheet, form=form)
             )
         columns, _ = services.saved_mapping(sheet)
-        form = MappingForm(request.POST, sheet=sheet, initial=self.initial(columns, {}))
+        form = MappingForm(
+            request.POST,
+            sheet=sheet,
+            everyone=self.everyone(batch),
+            initial=self.initial(columns, {}),
+        )
         if not form.is_valid():
             context = self.get_context_data(batch=batch, sheet=sheet, form=form)
             return self.render_to_response(context)
@@ -214,7 +227,7 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
         context = self.get_context_data(batch=batch, kept=kept, action=posted.get("action", ""))
         return self.render_to_response(context)
 
-    def values_form(self, sheet):
+    def values_form(self, batch, sheet):
         """The same page again, now listing the values of the chosen rule column."""
         posted = self.request.POST
         columns = [
@@ -226,7 +239,9 @@ class BatchView(UnfoldModelAdminViewMixin, TemplateView):
             saved.get("values", []) if saved.get("column") == column else []
         )
         rules = {"column": column, "values": ticked, "all": bool(posted.get("rule_all"))}
-        return MappingForm(sheet=sheet, initial=self.initial(columns, rules))
+        return MappingForm(
+            sheet=sheet, everyone=self.everyone(batch), initial=self.initial(columns, rules)
+        )
 
     def reread(self, batch):
         """Another sheet or heading row."""

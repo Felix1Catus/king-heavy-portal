@@ -348,16 +348,45 @@ def test_motor_club_cancelled_old_and_unreachable_calls_are_counted_and_left_out
     }
 
 
-def test_without_the_rentals_tick_other_jobs_come_too_marked_no_and_motor_clubs_never():
+def test_without_the_rentals_tick_everyone_comes_tagged_and_who_rents_first():
+    tow = {"account": "Cash Call", "po": "Cash", "vehicle": ("Ford", "F-150")}
     calls = [
-        call(1, contacts=[("Tow Person", "9045550151", "", False)], account="Cash Call",
-             po="Cash", vehicle=("Ford", "F-150")),
-        call(2, contacts=[("Club Person", "9045550152", "", False)], account="Agero"),
-    ]  # fmt: skip
+        call(1, days_ago=9, contacts=[("Ann Sample", "9045550141", "", True)]),
+        call(2, days_ago=1, contacts=[("Tow Person", "9045550151", "", False)], **tow),
+        call(3, days_ago=1, contacts=[("Club Person", "9045550152", "", False)], account="Agero"),
+        call(4, days_ago=1, contacts=[("Called Off", "9045550153", "", False)], status=255),
+    ]
 
-    rows, _ = taken(calls, rentals_only=False)
+    rows, counts = taken(calls, rentals_only=False)
 
-    assert [(row["Name"], row["Rental"]) for row in rows] == [("Tow Person", "No")]
+    assert [(row["Name"], row["Rental"], row["Jobs"], row["Tags"]) for row in rows] == [
+        ("Ann Sample", "Yes", 1, "Towbook rental, Towbook problem customer"),
+        ("Tow Person", "No", 1, "Towbook tow customer"),
+        ("Club Person", "No", 1, "Towbook motor club"),
+        ("Called Off", "No", 0, "Towbook cancelled only"),
+    ]
+    assert counts["cancelled"] == counts["motor_club"] == counts["not_rental"] == 0
+    assert counts["used"] == 4
+
+
+def test_someone_who_rents_stays_a_rental_customer_whatever_else_they_called_for():
+    ann = [("Ann Sample", "9045550141", "", False)]
+    later = [
+        call(
+            2, days_ago=2, contacts=ann, account="Cash Call", po="Cash", vehicle=("Ford", "F-150")
+        ),
+        call(3, days_ago=1, contacts=ann, account="Agero"),
+        call(4, days_ago=0, contacts=ann, status=255),
+    ]
+    rented = call(1, days_ago=30, contacts=ann, po="#616")
+
+    rows, _ = taken([*later, rented], rentals_only=False)
+
+    (row,) = rows
+    assert row["Tags"] == "Towbook rental"
+    assert row["Jobs"] == 3  # the cancelled call was no job
+    assert row["Last job"] == (TODAY - timedelta(days=30)).isoformat()  # the rental's
+    assert row["Account"] == "Heavy Equipment"
 
 
 def test_one_row_a_customer_with_the_latest_details():
@@ -380,7 +409,7 @@ def test_one_row_a_customer_with_the_latest_details():
     assert row["Jobs"] == 3
     assert row["Last job"] == "2026-02-28"
     assert row["Equipment"] == "2024 John Deere 317G"
-    assert row["Tags"] == customers.PROBLEM_TAG  # once flagged, it stays
+    assert row["Tags"] == f"Towbook rental, {customers.PROBLEM_TAG}"  # once flagged, it stays
     assert counts["used"] == 3
 
 
@@ -631,8 +660,8 @@ def test_two_numbers_in_one_field_do_not_merge_two_people():
     for older, newer in ((both, bo), (bo, both)):
         rows, _ = taken([call(1, 9, [older]), call(2, 1, [newer])])
         assert sorted((row["Name"], row["Phone"], row["Tags"]) for row in rows) == [
-            ("Ann Sample", "904-555-0141", ""),
-            ("Bo Example", "904-555-0142", customers.PROBLEM_TAG),
+            ("Ann Sample", "904-555-0141", "Towbook rental"),
+            ("Bo Example", "904-555-0142", f"Towbook rental, {customers.PROBLEM_TAG}"),
         ]
 
 
@@ -654,8 +683,14 @@ def test_two_people_on_one_number_stay_two_rows_and_keep_what_is_theirs():
     rows, _ = taken([call(1, 9, [mike]), call(2, 1, [sara])])
 
     assert shown(rows) == [  # the latest job first
-        ("Sara Sample", "904-555-0100", "", "", 1),
-        ("Mike Sample", "904-555-0100", "mike@example.com", customers.PROBLEM_TAG, 1),
+        ("Sara Sample", "904-555-0100", "", "Towbook rental", 1),
+        (
+            "Mike Sample",
+            "904-555-0100",
+            "mike@example.com",
+            f"Towbook rental, {customers.PROBLEM_TAG}",
+            1,
+        ),
     ]
     # both on one call, each with their own extension on the office number
     both = [

@@ -882,3 +882,14 @@ keeps a server's own settings from `/etc/portal/demo.env`.
 the import browser tests, and the settings block of `ops/demo.sh` on sample files.
 
 **Not tested:** `ops/demo.sh` as a whole on a server; any live Towbook sign-in or read.
+
+## Towbook import: the rentals box is optional (27 December)
+
+The owner asked for the box to be a choice: without it the import brings in everyone. It now starts
+unticked. Unticked, motor-club and cancelled calls count too, every row is offered for import, and
+each customer is tagged by kind, so that renters can be picked out.
+
+**Tested:** ruff, import contracts, the whole suite without browser tests (2175 passed, 1 skipped)
+and the import browser tests.
+
+**Not tested:** a live read with the box unticked.

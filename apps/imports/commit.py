@@ -17,6 +17,7 @@ from . import match
 from .models import ImportBatch, ImportRow
 from .preview import counted
 from .services import Status
+from .towbook.customers import one_kind
 
 ROWS_A_TRANSACTION = 500
 
@@ -56,9 +57,13 @@ def _write(batch, row, actor, seen):
             for item in items
             if (kind, item["value"]) not in owners
         ]
-        tags = set(row.parsed["tags"]) - set(contact.tags.values_list("name", flat=True))
+        had = set(contact.tags.values_list("name", flat=True))
+        wanted_tags = one_kind(had | set(row.parsed["tags"]))
+        tags, outdone = wanted_tags - had, had - wanted_tags
         if tags:
             contact.tags.add(*sorted(tags))
+        if outdone:
+            contact.tags.remove(*sorted(outdone))
 
         if not ids:
             row.outcome = "new"

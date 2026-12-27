@@ -13,6 +13,7 @@ from . import mapping, match
 from .models import ImportBatch, ImportRow
 from .parse import parse
 from .services import Status, load_sheet
+from .towbook.customers import one_kind
 from .towbook.pull import PRACTICE_TAG
 
 OUTCOMES = {
@@ -39,6 +40,10 @@ def _rows(batch):
     # Made-up people are tagged whatever the columns were mapped to.
     pulled = getattr(batch, "towbook", None)
     practice = [PRACTICE_TAG] if pulled and pulled.practice else []
+    # Asked for everyone: the tags are what tells a renter from the rest, so they are always read,
+    # whatever an earlier file's mapping said about a column of that name.
+    if pulled and not pulled.rentals_only:
+        columns = columns | {"tags": "tag"}
     for number, cells in zip(sheet.numbers, sheet.rows, strict=True):
         row = ImportRow(batch=batch, row_number=number)
         if mapping.is_rental(used["row_rules"], sheet.cells(cells)):
@@ -115,7 +120,7 @@ def judge(rows):
             adds = (
                 match.to_fill(person, row.parsed)
                 or any(address not in book for address in found)
-                or set(row.parsed["tags"]) - person.tags
+                or one_kind(person.tags | set(row.parsed["tags"])) - person.tags
             )
             row.outcome = "update" if adds and not person.seen else "duplicate"
         else:
@@ -123,7 +128,7 @@ def judge(rows):
             row.outcome = "new"
         for field, value in match.to_fill(person, row.parsed).items():
             setattr(person, field, value)
-        person.tags.update(row.parsed["tags"])
+        person.tags = one_kind(person.tags | set(row.parsed["tags"]))
         person.seen = True
         if person.do_not_contact and "opted_out" not in row.flags:
             row.flags.append("opted_out")
