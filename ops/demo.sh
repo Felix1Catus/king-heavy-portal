@@ -49,6 +49,15 @@ host="${ip//./-}.sslip.io"
 cd "$dir/ops"
 sed -e "s|^PUBLIC_BASE_URL=.*|PUBLIC_BASE_URL=https://$host|" \
   -e "s|^ALLOWED_HOSTS=.*|ALLOWED_HOSTS=$host,127.0.0.1|" app.env.example >app.env
+# What this one server keeps across updates, one NAME=value a line, such as PROVIDER_TOWBOOK=live.
+# The file is root's, on the server only; app.env is written afresh every time.
+if [ -f /etc/portal/demo.env ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^[A-Z0-9_]+= ]] || continue
+    sed -i "/^${line%%=*}=/d" app.env
+    printf '%s\n' "$line" >>app.env
+  done </etc/portal/demo.env
+fi
 printf 'IMAGE=local\nTAG=dev\nPORTAL_HOST=%s\nBACKUP_BUCKET=unused\n' "$host" >.env
 dc() { docker compose -f compose.yaml --env-file .env "$@"; }
 dc up -d --wait db
