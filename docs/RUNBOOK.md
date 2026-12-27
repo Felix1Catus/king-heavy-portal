@@ -168,10 +168,13 @@ To change the encryption key:
 
 ## Import from Towbook by signing in
 The page is Import from Towbook, for those who may import. As shipped, `PROVIDER_TOWBOOK=fake`: it
-says "Practice mode", sends nothing and returns made-up people.
+says "Practice mode", asks for no Towbook login, sends nothing and returns made-up people.
 
 To read the real account, only once Towbook has agreed to it in writing:
-1. In `app.env` set `PROVIDER_TOWBOOK=live`, then restart `web`, `worker` and `worker-bulk`.
+1. In `app.env` set `PROVIDER_TOWBOOK=live`, then restart `web`, `worker` and `worker-bulk`. On the
+   demo server, put that line in `/etc/portal/demo.env` instead and run `ops/demo.sh`: it writes
+   `app.env` afresh each time, then applies that file. The demo has no backups, so keep real data
+   there only behind a strong password and a second factor.
 2. Sign in on the page with your own Towbook user. The portal keeps no password; it keeps the
    signed-in session, encrypted with `FIELD_ENCRYPTION_KEYS`, until the read ends.
 3. Check the preview before pressing Import. A row flagged Conflict can be a second person on the

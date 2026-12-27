@@ -108,10 +108,9 @@ def test_signing_in_to_towbook_and_importing(work, page, owner_page, errors):
     open_page("imports/importbatch/add/")
     page.get_by_role("link", name="Or sign in to Towbook").click()
     expect(page.get_by_text("Practice mode")).to_be_visible()
+    expect(page.locator("input[type=password]")).to_have_count(0)
     clean()
-    page.fill("input[name=username]", "dispatch")
-    page.fill("input[name=password]", "made-up")
-    page.get_by_role("button", name="Sign in and read calls").click()
+    page.get_by_role("button", name="Try it with made-up calls").click()
     expect(page.get_by_text("Reading your calls from Towbook")).to_be_visible()
     clean()
     work()  # reads the calls, then the file they became

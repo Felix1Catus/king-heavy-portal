@@ -884,3 +884,14 @@ values in logs, activity, change history or an error report, permissions, no aut
 rows in the role, sidebar and home tests; `tests/browser/test_connect_screens.py` at 1280 and 390
 wide in Chromium, no CSP violation, screenshots looked at (`SHOTS=folder`).
 **Not tested:** WebKit; any real provider account; the providers' screens against the steps.
+
+## Towbook import: practice mode asks for no login (27 December)
+
+The owner typed their Towbook login into the practice page on the demo and got made-up people. In
+practice mode the page now has no login boxes and says the server is not connected. `ops/demo.sh`
+keeps a server's own settings from `/etc/portal/demo.env`.
+
+**Tested:** ruff, import contracts, the whole suite without browser tests (2174 passed, 1 skipped),
+the import browser tests, and the settings block of `ops/demo.sh` on sample files.
+
+**Not tested:** `ops/demo.sh` as a whole on a server; any live Towbook sign-in or read.
