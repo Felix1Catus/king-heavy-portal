@@ -30,7 +30,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "axe-playwright-python>=0.1.10",
-    "coverage>=7.18.0",
+    "coverage>=7.18.1",
     "django-migration-linter>=7.0.0",
     "factory-boy>=3.3.3",
     "import-linter>=2.18",
