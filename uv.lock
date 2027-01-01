@@ -665,14 +665,14 @@ wheels = [
 
 [[package]]
 name = "django-dbbackup"
-version = "5.4.5"
+version = "5.4.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/20/e2/17ceaac5750e1a6c1dbca29baf298cb0c8d4a4f817c3861852bc893269f6/django_dbbackup-5.4.5.tar.gz", hash = "sha256:6d15ed288cd8a99395779a831601ac0e6a73661a6c4916a474f52b0c287f47c0", size = 33559, upload-time = "2026-12-11T21:46:59.283Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/64/9e/468322c857cd3a91f76082d3ab12ced13d0293937fd11b8ce89ca9525680/django_dbbackup-5.4.7.tar.gz", hash = "sha256:4ed6b55bdf775c353393a1756c8d0f50560ba7ca3684f0744a30a516350d8ac2", size = 50148, upload-time = "2026-12-27T05:09:26.363Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8b/36/06e7461d687320ff87eec257276e643781bed8011bebdc38518b40d9b666/django_dbbackup-5.4.5-py3-none-any.whl", hash = "sha256:f11a149ad46e360f8a3e816adf89b476b4391e4081aa82d3afd19e146431eee4", size = 41817, upload-time = "2026-12-11T21:46:58.218Z" },
+    { url = "https://files.pythonhosted.org/packages/d8/a3/46d88ecfe100b89acbd87afeec5546dfb6bc4bbb0e2c569c4bc86e3b1cdc/django_dbbackup-5.4.7-py3-none-any.whl", hash = "sha256:440aca90ed655fd7eac01c5faf4d2324e2ced8f291f9d26b4d2433cdee1e6b1b", size = 59812, upload-time = "2026-12-27T05:09:25.151Z" },
 ]
 
 [[package]]
@@ -1254,7 +1254,7 @@ requires-dist = [
     { name = "django-allauth", extras = ["mfa"], specifier = ">=65.23.3" },
     { name = "django-anymail", specifier = ">=15.3" },
     { name = "django-auditlog", specifier = ">=3.4.3" },
-    { name = "django-dbbackup", specifier = ">=5.4.5" },
+    { name = "django-dbbackup", specifier = ">=5.4.7" },
     { name = "django-filter", specifier = ">=26.2" },
     { name = "django-htmx", specifier = ">=1.29.0" },
     { name = "django-import-export", specifier = ">=4.4.8" },
